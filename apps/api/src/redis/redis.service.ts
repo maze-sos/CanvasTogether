@@ -29,29 +29,46 @@ export class RedisService implements OnModuleDestroy {
     }
   }
 
-  /** Returns previously stored value for the key, or stores the new one. NX+EX. */
-  async idempotent(
+  /**
+   * Claim an idempotency key (SET NX EX).
+   *
+   * The three outcomes are reported separately on purpose: "I won the slot" and
+   * "Redis is unreachable" used to be indistinguishable (both `null`), so every
+   * retry during a Redis outage created another room while looking idempotent.
+   */
+  async claim(
     key: string,
     value: string,
     ttlSeconds: number,
-  ): Promise<string | null> {
+  ): Promise<
+    | { state: "acquired" }
+    | { state: "existing"; value: string }
+    | { state: "unavailable" }
+  > {
     try {
       const set = await this.client.set(key, value, "EX", ttlSeconds, "NX");
-      if (set === "OK") return null;
-      return await this.client.get(key);
-    } catch {
-      return null; // Redis down → behave as if no idempotency (degraded, not broken)
+      if (set === "OK") return { state: "acquired" };
+      const existing = await this.client.get(key);
+      // The key expired between SET NX and GET — treat as ours.
+      if (existing === null) return { state: "acquired" };
+      return { state: "existing", value: existing };
+    } catch (err) {
+      this.logger.warn(
+        `idempotency unavailable, degrading: ${(err as Error).message}`,
+      );
+      return { state: "unavailable" };
     }
   }
 
   /**
-   * A concurrent request holds the idempotency key as "pending": wait for it
-   * to publish its result. Returns the resolved value, or null on timeout
-   * (the holder likely crashed — the caller should proceed on its own).
+   * A concurrent request holds the idempotency key as "pending": wait for it to
+   * publish its result. Returns the resolved value, or null if it hasn't
+   * published within the timeout — in which case the caller must NOT proceed to
+   * create its own copy (that is precisely the duplicate this guards against).
    */
   async awaitPending(
     key: string,
-    timeoutMs = 2000,
+    timeoutMs = 5000,
     pollMs = 100,
   ): Promise<string | null> {
     const deadline = Date.now() + timeoutMs;

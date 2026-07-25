@@ -21,7 +21,10 @@ export default tseslint.config(
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
       "@typescript-eslint/no-explicit-any": "warn",
-      "@typescript-eslint/consistent-type-imports": "error",
+      // Deliberately NOT enabling consistent-type-imports: the API compiles with
+      // emitDecoratorMetadata, where rewriting a class import to `import type`
+      // erases the runtime reference that NestJS DI and ValidationPipe read out
+      // of `design:paramtypes`. The autofix silently breaks injection.
     },
   },
   {

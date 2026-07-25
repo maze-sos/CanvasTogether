@@ -1,4 +1,11 @@
-import { IsIn, IsInt, IsPositive, IsString, MinLength } from "class-validator";
+import {
+  IsIn,
+  IsInt,
+  IsPositive,
+  IsString,
+  MaxLength,
+  MinLength,
+} from "class-validator";
 
 export class PresignDto {
   @IsString()
@@ -15,4 +22,11 @@ export class PresignDto {
   @IsInt()
   @IsPositive()
   size: number;
+}
+
+export class UploadCompleteDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  key: string;
 }

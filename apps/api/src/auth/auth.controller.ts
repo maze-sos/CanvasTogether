@@ -1,7 +1,8 @@
 import { Body, Controller, HttpCode, Post } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
-import type { AuthService } from "./auth.service";
-import type { GuestDto, RefreshDto } from "./dto";
+import { AuthService } from "./auth.service";
+// Value imports: the DTO classes must exist at runtime for ValidationPipe.
+import { GuestDto, RefreshDto } from "./dto";
 import { Public } from "./public.decorator";
 
 @Controller("auth")

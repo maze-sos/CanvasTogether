@@ -7,13 +7,16 @@ import { prisma } from "@rcic/db";
 import type { HistoryResponse, RoomResponse } from "@rcic/shared";
 import { LIMITS } from "@rcic/shared";
 import { randomId } from "../lib/ids";
+import { rejectUnknownActor } from "../lib/prisma-errors";
 
 @Injectable()
 export class RoomsService {
   async create(name: string, createdById: string): Promise<RoomResponse> {
-    const room = await prisma.room.create({
-      data: { name, slug: randomId(20), createdById },
-    });
+    const room = await prisma.room
+      .create({
+        data: { name, slug: randomId(20), createdById },
+      })
+      .catch(rejectUnknownActor);
     return this.toResponse(room);
   }
 
@@ -33,11 +36,13 @@ export class RoomsService {
 
     let cursorId: bigint | undefined;
     if (cursor !== undefined) {
-      try {
-        cursorId = BigInt(cursor);
-      } catch {
+      // BigInt() is lax — it accepts "", " 12 " and negatives — and query params
+      // have no DTO, so the global ValidationPipe never sees this. Check the
+      // shape explicitly rather than relying on the constructor to throw.
+      if (!/^\d+$/.test(cursor)) {
         throw new BadRequestException("Invalid cursor");
       }
+      cursorId = BigInt(cursor);
     }
 
     const entries = await prisma.updateLog.findMany({

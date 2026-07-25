@@ -1,17 +1,16 @@
+// Must be first: Sentry has to initialise before Nest/express/pg/ioredis load.
+import "./instrument";
 import "reflect-metadata";
-import { env, corsOrigins } from "./env";
-import * as Sentry from "@sentry/node";
-
-if (env.SENTRY_DSN) {
-  Sentry.init({ dsn: env.SENTRY_DSN, environment: env.NODE_ENV });
-}
 
 import { ValidationPipe } from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
+import { HttpAdapterHost, NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import * as Sentry from "@sentry/node";
 import helmet from "helmet";
 import { Logger } from "nestjs-pino";
 import { AppModule } from "./app.module";
+import { corsOrigins, env } from "./env";
+import { AllExceptionsFilter } from "./lib/all-exceptions.filter";
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -32,11 +31,20 @@ async function bootstrap() {
       forbidNonWhitelisted: true,
     }),
   );
+  app.useGlobalFilters(
+    new AllExceptionsFilter(app.get(HttpAdapterHost).httpAdapter),
+  );
   app.enableShutdownHooks();
   await app.listen(env.API_PORT);
 }
 
+process.on("unhandledRejection", (reason) => {
+  console.error("unhandled rejection", reason);
+  Sentry.captureException(reason);
+});
+
 bootstrap().catch((err) => {
   console.error("API failed to start", err);
-  process.exit(1);
+  Sentry.captureException(err);
+  void Sentry.flush(2_000).then(() => process.exit(1));
 });

@@ -1,8 +1,10 @@
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import { Injectable, UnauthorizedException } from "@nestjs/common";
-import type { Reflector } from "@nestjs/core";
+// Value imports, not `import type`: emitDecoratorMetadata records these in
+// design:paramtypes and that is how Nest resolves the injection.
+import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
-import type { AuthService } from "./auth.service";
+import { AuthService } from "./auth.service";
 import { IS_PUBLIC_KEY } from "./public.decorator";
 
 @Injectable()

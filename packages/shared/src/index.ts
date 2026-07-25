@@ -9,7 +9,9 @@ export const LIMITS = {
   MAX_IMAGE_BYTES: 8 * 1024 * 1024,
   MAX_AUDIO_BYTES: 15 * 1024 * 1024,
   MAX_IMAGE_DIMENSION: 2048, // client downscales before upload
-  HISTORY_PAGE_SIZE: 500,
+  // 500 base64-encoded Yjs updates per page is a multi-MB response; the replay
+  // UI pages anyway, so a smaller page keeps each request cheap.
+  HISTORY_PAGE_SIZE: 100,
 } as const;
 
 export const ALLOWED_IMAGE_MIME = [
@@ -185,6 +187,12 @@ export interface PresignResponse {
   publicUrl: string;
   key: string;
 }
+
+export const uploadCompleteSchema = z.object({
+  key: z.string().min(1).max(200),
+});
+
+export type UploadCompleteRequest = z.infer<typeof uploadCompleteSchema>;
 
 export function validateUpload(req: PresignRequest): string | null {
   if (req.kind === "image") {

@@ -79,6 +79,8 @@ services:
       S3_REGION: auto
       CORS_ORIGIN: http://localhost:5173,http://localhost:4173
       API_PORT: 3001
+      NODE_ENV: production
+      SENTRY_DSN: ${SENTRY_DSN:-}
     ports:
       - "3001:3001"
     depends_on:
@@ -96,6 +98,8 @@ services:
       DATABASE_URL: postgresql://rcic:rcic@postgres:5432/rcic
       JWT_ACCESS_SECRET: dev-access-secret-change-me
       SYNC_PORT: 3002
+      NODE_ENV: production
+      SENTRY_DSN: ${SENTRY_DSN:-}
     ports:
       - "3002:3002"
     depends_on:
@@ -110,6 +114,16 @@ services:
     environment:
       DATABASE_URL: postgresql://rcic:rcic@postgres:5432/rcic
       REDIS_URL: redis://redis:6379
+      # The worker deletes objects for uploads that were never confirmed, so it
+      # needs storage credentials too.
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_URL: http://localhost:9000/rcic-assets
+      S3_ACCESS_KEY: rcic
+      S3_SECRET_KEY: rcic12345
+      S3_BUCKET: rcic-assets
+      S3_REGION: auto
+      NODE_ENV: production
+      SENTRY_DSN: ${SENTRY_DSN:-}
     depends_on:
       postgres:
         condition: service_healthy

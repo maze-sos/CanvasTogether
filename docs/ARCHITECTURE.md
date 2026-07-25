@@ -29,6 +29,17 @@
   server with the authenticated user as actor. Serves three roles: time-travel replay,
   audit log, and disaster recovery. The worker's compaction merges it into DocSnapshot
   for fast cold loads but **never deletes rows**.
+- **Write ordering**: every log entry goes through one in-memory queue drained by a
+  single loop (`apps/sync/src/log-writer.ts`). There is no direct-write fast path, because
+  a write that fails while a later one succeeds would otherwise land with a higher
+  autoincrement id and invert replay order. A row that can never be inserted (permanent
+  Prisma error) is retried a bounded number of times, then reported to Sentry and dropped,
+  so one bad row cannot block the entries behind it.
+- **Compaction is incremental**: `CompactionState.lastAppliedLogId` is a per-room
+  high-water mark, so each run folds in only what is new. The snapshot write is
+  conditional on `updatedAt` being unchanged since it was read — if the sync process
+  persisted newer state meanwhile, compaction discards its merge rather than overwriting
+  (sync's snapshot is the full live document, so it is always the safer of the two).
 
 ## Authentication
 
@@ -39,45 +50,64 @@ transitions never fail on expiry. Room access = possession of the unguessable sl
 
 ## Failure modes ("if X is down, Y happens")
 
-| Dependency   | Effect when down                      | Behavior                                                                                                                                                                                              |
-| ------------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Postgres     | Persistence pauses                    | **Live rooms keep collaborating** — Yjs state lives in the sync process's memory; snapshot/log writes fail soft (logged, retried by nature of debounced store). New room loads fail until it returns. |
-| Redis        | No queue/idempotency/rate-limit store | API keeps serving — the Redis-backed throttler **fails open** (logged), idempotency degrades to none; worker jobs pause and resume. The canvas is unaffected.                                         |
-| S3/R2        | Uploads fail                          | Upload retries ×3 with backoff, then a toast with the error; canvas editing unaffected. Existing images may still render from browser cache.                                                          |
-| sync process | Real-time pauses                      | Clients show "Offline — saved locally", keep editing via y-indexeddb, and auto-reconnect + resync the diff. On restart the server reloads state from DocSnapshot (verified by `recovery-test.ts`).    |
-| api process  | No new rooms/logins/uploads           | Existing canvas sessions continue (WS is separate); token refresh fails → sessions survive until access-token expiry.                                                                                 |
+Verified, not asserted: `apps/web/scripts/outage-drill.ts` stops the Postgres container
+against the running stack and checks each claim below — collaboration continues, readiness
+flips to 503 while liveness stays 200, and the entries buffered during the outage are
+persisted afterwards in order.
+
+| Dependency   | Effect when down                      | Behavior                                                                                                                                                                                                   |
+| ------------ | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Postgres     | Persistence pauses                    | **Live rooms keep collaborating** — Yjs state lives in the sync process's memory; snapshot writes fail soft (logged) and log writes queue in order until it returns. New room loads fail until it returns. |
+| Redis        | No queue/idempotency/rate-limit store | API keeps serving — the Redis-backed throttler **fails open** (logged), idempotency degrades to none; worker jobs pause and resume. The canvas is unaffected.                                              |
+| S3/R2        | Uploads fail                          | Upload retries ×3 with backoff, then a toast with the error; canvas editing unaffected. Existing images may still render from browser cache.                                                               |
+| sync process | Real-time pauses                      | Clients show "Offline — saved locally", keep editing via y-indexeddb, and auto-reconnect + resync the diff. On restart the server reloads state from DocSnapshot (verified by `recovery-test.ts`).         |
+| api process  | No new rooms/logins/uploads           | Existing canvas sessions continue (WS is separate); token refresh fails → sessions survive until access-token expiry.                                                                                      |
 
 ## Resilience & security measures
 
 - Graceful shutdown: SIGTERM → `hocuspocus.destroy()` flushes every open doc to
   Postgres before exit (redeploys lose nothing).
-- `cockatiel` timeout + retry + circuit breaker around storage calls (`StorageService`
-  is the only file that touches the S3 SDK).
+- `cockatiel` timeout + retry + circuit breaker around storage calls (`@rcic/storage`
+  is the only package that touches the S3 SDK; the API wraps it as a Nest provider and
+  the worker uses it directly for asset GC).
 - zod-validated env at boot (fail fast), `helmet`, strict CORS allowlist,
   class-validator DTOs with whitelist+forbid, MIME/size checks **before** presigning
   (and the presigned PUT signs `Content-Length`, so the claimed size is enforced),
-  per-room connection caps plus a server-side object-cap backstop in the sync
+  per-room connection caps (counting sockets still authenticating, so the cap
+  isn't a time-of-check race) plus a server-side object-cap backstop in the sync
   process, Redis-backed rate limiting (atomic Lua, shared across instances,
-  fails open) with auth endpoints throttled hardest (10/min), JWT verification
-  pinned to HS256, structured logs via nestjs-pino, lockfile + pinned
+  fails open) with auth endpoints throttled hardest (10/min) and the heavy reads
+  capped below the global default (history 30/min, presign 20/min), JWT
+  verification pinned to HS256 and rejecting a refresh token presented as an
+  access token, boot-time refusal to start if the two JWT secrets match,
+  structured logs via pino in all three services, lockfile + pinned
   yjs/hocuspocus + Dependabot.
-- UpdateLog writes are buffered on database failure and drained FIFO (original
-  timestamps kept, order preserved) — a Postgres blip cannot silently punch a
-  hole in the time-travel/audit history.
-- Worker compaction can transiently overwrite a fresher `DocSnapshot` with a
-  slightly-stale one when it races a live room's own debounced store; harmless
-  and self-healing, since `UpdateLog` — the time-travel/audit source of
-  truth — is never touched by either writer.
+- Errors reach Sentry: `instrument.ts` is the first import in every service so the
+  SDK initialises before the modules it instruments are required, a global Nest
+  exception filter captures 5xx (503 from readiness excluded — that's a signal, not
+  a fault), and both background services capture uncaught exceptions.
+- UpdateLog writes are queued and drained by a single loop (original timestamps kept,
+  order preserved) — a Postgres blip cannot silently punch a hole in the
+  time-travel/audit history, nor reorder it.
+- Worker compaction cannot overwrite a fresher `DocSnapshot`: the write is guarded by
+  the `updatedAt` value it read, and a lost race means the merge is discarded and the
+  high-water mark is not advanced, so the next run retries.
+- Assets are recorded as `pending` before their presigned URL is issued and confirmed
+  (against the bucket, not the client's word) via `POST /uploads/complete`. The worker
+  reaps pending rows older than a day, checking the bucket first so a lost confirmation
+  promotes the row instead of deleting a live object.
 - Refresh tokens are reissued on `/auth/refresh` but **not revoked** — there
   is no server-side blacklist, so a previously-issued, unexpired refresh token
   stays independently valid for its full 30-day life. Acceptable for
-  guest-tier auth; true revocation belongs to the httpOnly-cookie hardening
-  step documented below for real accounts.
-- Health: `/health` on api (db/redis/storage component booleans) and sync (db).
+  guest-tier auth; true revocation arrives with real accounts.
+- Health: `/health/live` (process only), `/health/ready` (503 when Postgres is
+  unreachable — Redis and S3 degrade gracefully and do not affect routing), and
+  `/health` (component booleans for humans). Both api and sync expose all three.
 
 ## Dependency exit plans
 
-- **Cloudflare R2 ↔ AWS S3 ↔ MinIO**: same S3 API behind `StorageService`; switching is
+- **Cloudflare R2 ↔ AWS S3 ↔ MinIO**: same S3 API behind `@rcic/storage` (the only
+  package that touches the SDK; the API and the worker both consume it); switching is
   an env change (`S3_ENDPOINT`, keys). Local dev already proves it by running MinIO.
 - **Railway → Fly/Render**: services are plain Dockerfiles with env-var config; nothing
   Railway-specific in code.

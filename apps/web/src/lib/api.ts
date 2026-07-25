@@ -56,6 +56,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify(req),
     }),
+
+  /** Confirms a presigned upload actually landed; unconfirmed ones get GC'd. */
+  completeUpload: (key: string) =>
+    request<{ status: "ready"; size: number }>("/uploads/complete", {
+      method: "POST",
+      body: JSON.stringify({ key }),
+    }),
 };
 
 /** Direct-to-storage upload via presigned PUT with a retry (Tier-2 graceful degradation). */

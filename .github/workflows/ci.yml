@@ -8,6 +8,53 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+
+    # The API's e2e suite exercises the real guards, validation pipe, Redis-backed
+    # throttler and presigning — none of which can be covered by mocks.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: rcic
+          POSTGRES_PASSWORD: rcic
+          POSTGRES_DB: rcic
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rcic -d rcic"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6380:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      minio:
+        image: bitnami/minio:latest
+        env:
+          MINIO_ROOT_USER: rcic
+          MINIO_ROOT_PASSWORD: rcic12345
+          MINIO_DEFAULT_BUCKETS: rcic-assets:download
+        ports: ["9000:9000"]
+        options: >-
+          --health-cmd "mc ready local"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://rcic:rcic@localhost:5433/rcic
+      REDIS_URL: redis://localhost:6380
+      JWT_ACCESS_SECRET: ci-access-secret-not-a-real-key
+      JWT_REFRESH_SECRET: ci-refresh-secret-not-a-real-key
+      S3_ENDPOINT: http://localhost:9000
+      S3_PUBLIC_URL: http://localhost:9000/rcic-assets
+      S3_ACCESS_KEY: rcic
+      S3_SECRET_KEY: rcic12345
+      S3_BUCKET: rcic-assets
+      S3_REGION: auto
+      API_PORT: 3001
+      SYNC_PORT: 3002
+      CORS_ORIGIN: http://localhost:5173
+      NODE_ENV: test
+
     steps:
       - uses: actions/checkout@v4
 
@@ -23,18 +70,21 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Lint (prettier)
+      - name: Lint (prettier + eslint)
         run: pnpm lint
 
       - name: Build (packages + apps, includes typecheck)
         run: pnpm build
+
+      - name: Apply migrations
+        run: pnpm --filter @rcic/db exec prisma migrate deploy
 
       - name: Test
         run: pnpm test
 
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level=high
-        continue-on-error: true # visibility, not a merge blocker during the hackathon
+        continue-on-error: true # visibility, not a merge blocker
 
   # Deploy on main. Enable by adding RAILWAY_TOKEN (backend) and VERCEL_TOKEN
   # (frontend) repo secrets; each Railway service is configured to build from

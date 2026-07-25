@@ -27,9 +27,15 @@ model Room {
   createdBy   User     @relation(fields: [createdById], references: [id])
   createdAt   DateTime @default(now())
 
-  snapshot DocSnapshot?
-  updates  UpdateLog[]
-  assets   Asset[]
+  snapshot   DocSnapshot?
+  updates    UpdateLog[]
+  assets     Asset[]
+  compaction CompactionState?
+
+  // Postgres does not index foreign keys automatically and Prisma does not add
+  // them: without this, "rooms I created" is a sequential scan and so is the
+  // cascade check when a user row is touched.
+  @@index([createdById])
 }
 
 // Latest merged Yjs state per room — written by @hocuspocus/extension-database
@@ -53,6 +59,18 @@ model UpdateLog {
   createdAt DateTime @default(now())
 
   @@index([roomId, id])
+  @@index([actorId])
+}
+
+// How far the worker's compaction job has folded UpdateLog into DocSnapshot.
+// Worker-owned: the sync process writes DocSnapshot without any notion of log
+// ids, so this bookkeeping does not belong on that row. Lets compaction resume
+// incrementally instead of replaying every room's whole history each run.
+model CompactionState {
+  roomId           String   @id
+  room             Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  lastAppliedLogId BigInt
+  updatedAt        DateTime @updatedAt
 }
 
 model Asset {
@@ -62,8 +80,16 @@ model Asset {
   uploaderId String
   uploader   User     @relation(fields: [uploaderId], references: [id])
   kind       String // image | audio
-  key        String
+  // pending until the client confirms the upload landed, then ready. Pending
+  // rows older than a day are garbage-collected (object included) by the worker,
+  // so an abandoned presign doesn't leave a permanent orphan.
+  status     String   @default("pending")
+  key        String   @unique
   mime       String
   size       Int
   createdAt  DateTime @default(now())
+
+  @@index([roomId])
+  @@index([uploaderId])
+  @@index([status, createdAt])
 }

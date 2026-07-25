@@ -55,6 +55,10 @@ export class AuthService {
         algorithms: ["HS256"],
       }) as jwt.JwtPayload;
       if (typeof payload.sub !== "string") throw new Error("bad sub");
+      // Refresh tokens are signed with a different secret, so this is belt and
+      // braces — but if the two secrets were ever configured the same, a 30-day
+      // refresh token would otherwise pass as an access token.
+      if (payload.type) throw new Error("wrong token type");
       return {
         sub: payload.sub,
         username: payload.username as string,

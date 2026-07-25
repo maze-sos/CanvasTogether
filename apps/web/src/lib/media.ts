@@ -27,6 +27,16 @@ export async function downscaleImage(
   return { blob, mime: "image/webp", w, h };
 }
 
+/**
+ * Confirming is best-effort on purpose: the object is already in the bucket and
+ * the canvas can reference it. If this call is lost the asset row stays
+ * `pending`, and the worker's GC checks the bucket before deleting anything —
+ * so a missed confirmation costs nothing.
+ */
+async function confirmUpload(key: string): Promise<void> {
+  await api.completeUpload(key).catch(() => undefined);
+}
+
 export async function uploadImageFile(
   file: File,
   roomSlug: string,
@@ -39,6 +49,7 @@ export async function uploadImageFile(
     size: blob.size,
   });
   await uploadBlob(presign.uploadUrl, blob, mime);
+  await confirmUpload(presign.key);
   return { url: presign.publicUrl, w, h };
 }
 
@@ -54,6 +65,7 @@ export async function uploadAudioBlob(
     size: blob.size,
   });
   await uploadBlob(presign.uploadUrl, blob, mime);
+  await confirmUpload(presign.key);
   return presign.publicUrl;
 }
 

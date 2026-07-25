@@ -1,15 +1,17 @@
-import { env } from "./env";
-import * as Sentry from "@sentry/node";
-
-if (env.SENTRY_DSN) {
-  Sentry.init({ dsn: env.SENTRY_DSN, environment: env.NODE_ENV });
-}
+// Must be first: Sentry has to initialise before hocuspocus/prisma/ws load.
+import "./instrument";
 
 import { Database } from "@hocuspocus/extension-database";
 import { Server } from "@hocuspocus/server";
 import { prisma } from "@rcic/db";
 import { LIMITS } from "@rcic/shared";
+import * as Sentry from "@sentry/node";
 import * as jwt from "jsonwebtoken";
+import { env } from "./env";
+import { UpdateLogWriter } from "./log-writer";
+import { log } from "./logger";
+import { PendingConnections } from "./pending-connections";
+import { TtlCache } from "./ttl-cache";
 
 interface ConnUser {
   id: string;
@@ -17,113 +19,90 @@ interface ConnUser {
   color: string;
 }
 
-// documentName === room slug. Small cache so the per-update log hook doesn't
-// pay a room lookup on every keystroke.
-const roomIdCache = new Map<string, string>();
-async function roomIdForSlug(slug: string): Promise<string | null> {
-  const cached = roomIdCache.get(slug);
-  if (cached) return cached;
+// documentName === room slug.
+const rooms = new TtlCache(async (slug) => {
   const room = await prisma.room.findUnique({
     where: { slug },
     select: { id: true },
   });
-  if (!room) return null;
-  if (roomIdCache.size >= 10_000) roomIdCache.clear(); // bound memory
-  roomIdCache.set(slug, room.id);
-  return room.id;
-}
+  return room?.id ?? null;
+});
 
-// ---------------------------------------------------------------------------
-// UpdateLog write buffer. A Postgres blip must not silently drop entries from
-// the time-travel/audit log: failed writes queue here (original timestamps
-// preserved) and drain FIFO once the database is back. While the buffer is
-// non-empty, new writes append to it instead of racing ahead — otherwise
-// replay order would corrupt on recovery.
-// ---------------------------------------------------------------------------
-interface PendingLog {
-  roomId: string;
-  actorId: string | null;
-  update: Buffer;
-  createdAt: Date;
-}
-const MAX_PENDING_LOGS = 10_000; // ~ tens of MB worst case; oldest kept
-const pendingLogs: PendingLog[] = [];
-let flushing = false;
+// Existence of the JWT subject is checked on connect (see onAuthenticate): a
+// valid token for a deleted user would otherwise produce UpdateLog rows that can
+// never be inserted (actorId FK), which used to wedge the whole write queue.
+const knownUsers = new TtlCache(async (userId) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true },
+  });
+  return user?.id ?? null;
+});
 
-function enqueueLog(entry: PendingLog) {
-  if (pendingLogs.length >= MAX_PENDING_LOGS) {
-    console.warn("update log buffer full — dropping newest entry");
-    return;
-  }
-  pendingLogs.push(entry);
-}
+const logWriter = new UpdateLogWriter({
+  createMany: (rows) => prisma.updateLog.createMany({ data: rows }),
+  createOne: (row) => prisma.updateLog.create({ data: row }),
+  onDrop: (reason, entry, err) => {
+    Sentry.captureException(err, {
+      tags: { component: "update-log", reason },
+      extra: { roomId: entry.roomId, actorId: entry.actorId },
+    });
+  },
+  warn: (msg, meta) => log.warn(meta ?? {}, msg),
+  info: (msg, meta) => log.info(meta ?? {}, msg),
+});
 
-async function writeLog(entry: PendingLog) {
-  if (pendingLogs.length > 0) {
-    enqueueLog(entry); // preserve order behind the queued backlog
-    return;
-  }
-  try {
-    await prisma.updateLog.create({ data: entry });
-  } catch (err) {
-    console.warn(
-      `update log write failed — buffering: ${(err as Error).message}`,
-    );
-    enqueueLog(entry);
-  }
-}
+const pending = new PendingConnections();
 
-async function flushPendingLogs(): Promise<void> {
-  if (flushing || pendingLogs.length === 0) return;
-  flushing = true;
-  try {
-    while (pendingLogs.length > 0) {
-      // createMany inserts in array order → autoincrement ids keep replay order.
-      const batch = pendingLogs.slice(0, 500);
-      await prisma.updateLog.createMany({ data: batch });
-      pendingLogs.splice(0, batch.length);
-      console.log(`flushed ${batch.length} buffered log entries`);
-    }
-  } catch {
-    // still down — retry on the next tick
-  } finally {
-    flushing = false;
-  }
-}
-const flushTimer = setInterval(() => void flushPendingLogs(), 5_000);
+// The hard object cap is an abuse backstop, not a hot-path check: counting the
+// objects map on every inbound message means walking it for every cursor move
+// too. Once per second per document is enough to catch a client bypassing the
+// client-side limit.
+const OBJECT_CAP_CHECK_MS = 1_000;
+const lastCapCheck = new Map<string, number>();
 
 const server = Server.configure({
   port: env.SYNC_PORT,
   name: "rcic-sync",
+  // Signals are handled below so the log-writer drain happens after documents
+  // are flushed; hocuspocus' own handler would race that ordering.
+  stopOnSignals: false,
 
   extensions: [
     // Recovery system: state is reloaded from Postgres on restart, flushed on
     // change (debounced) and on shutdown. Live rooms survive a Postgres outage —
-    // only persistence pauses (writes below swallow errors on purpose).
+    // only persistence pauses (the store below fails soft on purpose).
     new Database({
       fetch: async ({ documentName }) => {
-        const roomId = await roomIdForSlug(documentName);
+        const roomId = await rooms.get(documentName);
         if (!roomId) return null;
         const snap = await prisma.docSnapshot.findUnique({ where: { roomId } });
         return snap ? new Uint8Array(snap.state) : null;
       },
       store: async ({ documentName, state }) => {
-        const roomId = await roomIdForSlug(documentName);
+        const roomId = await rooms.get(documentName);
         if (!roomId) return;
-        await prisma.docSnapshot
-          .upsert({
+        try {
+          await prisma.docSnapshot.upsert({
             where: { roomId },
             update: { state },
             create: { roomId, state },
-          })
-          .catch((err) =>
-            console.warn(`snapshot store failed: ${err.message}`),
+          });
+        } catch (err) {
+          // A stale cached id (room recreated/deleted) fails the FK — drop it so
+          // the next store re-resolves instead of retrying against a dead id.
+          if ((err as { code?: string }).code === "P2003")
+            rooms.invalidate(documentName);
+          log.warn(
+            { documentName, error: (err as Error).message },
+            "snapshot store failed",
           );
+        }
       },
     }),
   ],
 
-  async onAuthenticate({ token, documentName, instance }) {
+  async onAuthenticate({ token, documentName, instance, socketId }) {
     let payload: jwt.JwtPayload;
     try {
       payload = jwt.verify(token, env.JWT_ACCESS_SECRET, {
@@ -134,31 +113,59 @@ const server = Server.configure({
     }
     if (typeof payload.sub !== "string")
       throw new Error("Unauthorized: bad token");
+    // Refresh tokens are signed with a different secret, but reject the claim
+    // explicitly so a misconfiguration can't turn one into a 30-day WS credential.
+    if (payload.type) throw new Error("Unauthorized: wrong token type");
 
-    const roomId = await roomIdForSlug(documentName);
-    if (!roomId) throw new Error("Room does not exist");
+    pending.reserve(documentName, socketId);
+    try {
+      const [roomId, userId] = await Promise.all([
+        rooms.get(documentName),
+        knownUsers.get(payload.sub),
+      ]);
+      if (!roomId) throw new Error("Room does not exist");
+      if (!userId) throw new Error("Unauthorized: unknown user");
 
-    const doc = instance.documents.get(documentName);
-    if (doc && doc.getConnectionsCount() >= LIMITS.MAX_CONNECTIONS_PER_ROOM) {
-      throw new Error("Room is full");
+      const doc = instance.documents.get(documentName);
+      const established = doc ? doc.getConnectionsCount() : 0;
+      // `- 1` because this socket's own reservation is included in the count.
+      if (
+        established + pending.count(documentName) - 1 >=
+        LIMITS.MAX_CONNECTIONS_PER_ROOM
+      ) {
+        throw new Error("Room is full");
+      }
+
+      const user: ConnUser = {
+        id: payload.sub,
+        username: (payload.username as string) ?? "guest",
+        color: (payload.color as string) ?? "#3b82f6",
+      };
+      return { user };
+    } catch (err) {
+      pending.release(documentName, socketId);
+      throw err;
     }
+  },
 
-    const user: ConnUser = {
-      id: payload.sub,
-      username: (payload.username as string) ?? "guest",
-      color: (payload.color as string) ?? "#3b82f6",
-    };
-    return { user };
+  // The reservation is held until the connection is actually registered on the
+  // document, which is what makes the cap check above race-free.
+  async connected({ documentName, socketId }) {
+    pending.release(documentName, socketId);
   },
 
   // Server-side abuse backstop: well-behaved clients stop at
-  // MAX_OBJECTS_PER_ROOM themselves; a doc pushed well past it means someone
-  // is bypassing the client. Reject their messages before they are applied
-  // (throwing here drops the offending connection).
+  // MAX_OBJECTS_PER_ROOM themselves; a doc pushed well past it means someone is
+  // bypassing the client. Throwing here drops the offending connection.
   async beforeHandleMessage({ document, documentName }) {
+    const now = Date.now();
+    const checkedAt = lastCapCheck.get(documentName) ?? 0;
+    if (now - checkedAt < OBJECT_CAP_CHECK_MS) return;
+    lastCapCheck.set(documentName, now);
+
     const size = document.getMap("objects").size;
     if (size > LIMITS.MAX_OBJECTS_PER_ROOM + 100) {
-      console.warn(`room ${documentName} over hard object cap (${size})`);
+      log.warn({ documentName, size }, "room over hard object cap");
       throw new Error("Object limit exceeded");
     }
   },
@@ -167,13 +174,13 @@ const server = Server.configure({
   // audit trail). Attached after initial load so the snapshot itself is never
   // re-logged. Awareness (cursors, physics deltas) never reaches this path.
   async afterLoadDocument({ document, documentName }) {
-    const roomId = await roomIdForSlug(documentName);
+    const roomId = await rooms.get(documentName);
     if (!roomId) return;
     document.on("update", (update: Uint8Array, origin: unknown) => {
       const actorId =
         (origin as { context?: { user?: ConnUser } } | null)?.context?.user
           ?.id ?? null;
-      void writeLog({
+      logWriter.enqueue({
         roomId,
         actorId,
         update: Buffer.from(update),
@@ -182,22 +189,50 @@ const server = Server.configure({
     });
   },
 
-  // Non-WebSocket HTTP requests: serve /health for uptime monitoring.
+  async beforeUnloadDocument({ documentName }) {
+    lastCapCheck.delete(documentName);
+  },
+
+  // Non-WebSocket HTTP requests: health probes.
   async onRequest({ request, response }) {
-    if (request.url === "/health") {
-      const db = await prisma.$queryRaw`SELECT 1`.then(
-        () => true,
-        () => false,
-      );
-      const body = JSON.stringify({
-        status: "ok", // live collaboration works even if db is false
-        db,
-        uptime: Math.round(process.uptime()),
-      });
-      response.writeHead(200, { "Content-Type": "application/json" });
-      response.end(body);
-      return Promise.reject(); // short-circuit: handled here
+    const url = request.url ?? "";
+    if (!url.startsWith("/health")) return;
+
+    const send = (status: number, body: unknown) => {
+      response.writeHead(status, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(body));
+      return Promise.reject(); // empty rejection = "handled here"
+    };
+
+    // Liveness: the process is up. Never depends on anything external —
+    // restarting sync because Postgres blinked would drop every live room for
+    // no reason (in-memory Y.Docs keep collaborating without a database).
+    if (url === "/health/live") {
+      return send(200, { status: "ok", uptime: Math.round(process.uptime()) });
     }
+
+    const db = await prisma.$queryRaw`SELECT 1`.then(
+      () => true,
+      () => false,
+    );
+
+    // Readiness: can this instance take *new* traffic? Cold room loads read the
+    // snapshot from Postgres, so without a database it cannot.
+    if (url === "/health/ready") {
+      return send(db ? 200 : 503, {
+        status: db ? "ok" : "unavailable",
+        db,
+        pendingLogWrites: logWriter.pending,
+      });
+    }
+
+    return send(200, {
+      status: db ? "ok" : "degraded",
+      db,
+      pendingLogWrites: logWriter.pending,
+      droppedLogWrites: logWriter.dropped,
+      uptime: Math.round(process.uptime()),
+    });
   },
 });
 
@@ -207,26 +242,37 @@ let shuttingDown = false;
 async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`${signal} received — flushing documents…`);
-  clearInterval(flushTimer);
+  log.info({ signal }, "shutting down — flushing documents");
   try {
     await server.destroy();
-    await flushPendingLogs(); // drain any buffered log entries before exit
+    await logWriter.flush(); // drain buffered log entries (bounded)
+    logWriter.stop();
     await prisma.$disconnect();
-    console.log("sync: clean shutdown complete");
+    log.info("clean shutdown complete");
   } catch (err) {
-    console.error("sync: shutdown error", err);
+    log.error({ err }, "shutdown error");
   } finally {
+    await Sentry.flush(2_000).catch(() => undefined);
     process.exit(0);
   }
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
 
+process.on("uncaughtException", (err) => {
+  log.error({ err }, "uncaught exception");
+  Sentry.captureException(err);
+  void Sentry.flush(2_000).then(() => process.exit(1));
+});
+process.on("unhandledRejection", (reason) => {
+  log.error({ reason }, "unhandled rejection");
+  Sentry.captureException(reason);
+});
+
 server
   .listen()
-  .then(() => console.log(`sync listening on :${env.SYNC_PORT}`))
+  .then(() => log.info({ port: env.SYNC_PORT }, "sync listening"))
   .catch((err) => {
-    console.error("sync failed to start", err);
+    log.error({ err }, "sync failed to start");
     process.exit(1);
   });
