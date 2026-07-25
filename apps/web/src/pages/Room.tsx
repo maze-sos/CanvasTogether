@@ -1,0 +1,369 @@
+import type Konva from "konva";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useParams } from "react-router-dom";
+import type { RoomResponse, ViewportBounds } from "@rcic/shared";
+import { CanvasStage } from "../canvas/CanvasStage";
+import { contentBounds, inflate } from "../canvas/geometry";
+import { TextEditOverlay } from "../canvas/TextEditOverlay";
+import { ErrorBoundary } from "../components/ErrorBoundary";
+import { Minimap } from "../components/Minimap";
+import { StylePanel } from "../components/StylePanel";
+import { Toolbar } from "../components/Toolbar";
+import { TopBar } from "../components/TopBar";
+import { UsernameModal } from "../components/UsernameModal";
+import { ZoomControls } from "../components/ZoomControls";
+import { api } from "../lib/api";
+import { uploadImageFile } from "../lib/media";
+import { getUser, hasSession } from "../lib/session";
+import { PhysicsController } from "../physics/engine";
+import { toWorld, useStore, visibleWorldBounds } from "../store";
+import { useAwarenessField, useObjects, usePeers } from "../yjs/hooks";
+import {
+  createObject,
+  deleteObjects,
+  duplicateObjects,
+  updateMany,
+  updateObject,
+} from "../yjs/objects";
+import { connectRoom, type RoomConnection } from "../yjs/room";
+import { rememberRoom } from "./Landing";
+
+// Loaded on demand — the replay UI isn't part of the room's critical path.
+const TimeTravel = lazy(() =>
+  import("../components/TimeTravel").then((m) => ({ default: m.TimeTravel })),
+);
+
+export function Room() {
+  const { slug = "" } = useParams();
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  const [room, setRoom] = useState<RoomResponse | null>(null);
+  const [roomError, setRoomError] = useState<string | null>(null);
+  const [conn, setConn] = useState<RoomConnection | null>(null);
+  const nodeRefs = useRef(new Map<string, Konva.Node>());
+  const stageRef = useRef<Konva.Stage>(null);
+
+  const {
+    viewport,
+    selection,
+    editingId,
+    toast,
+    replayOpen,
+    followClientId,
+    synced,
+    setViewport,
+    setSelection,
+    setEditingId,
+    setConn: setConnState,
+    setSynced,
+    setFollow,
+    setPhysicsOverrides,
+    showToast,
+  } = useStore();
+
+  // --- session gate ------------------------------------------------------
+  useEffect(() => {
+    void hasSession().then(setAuthed);
+  }, []);
+
+  // --- room lookup -------------------------------------------------------
+  useEffect(() => {
+    if (!authed) return;
+    api
+      .getRoom(slug)
+      .then((r) => {
+        setRoom(r);
+        rememberRoom(r.slug, r.name);
+        document.title = `${r.name} — CanvasTogether`;
+      })
+      .catch((err) => setRoomError((err as Error).message));
+  }, [authed, slug]);
+
+  // --- Yjs connection ----------------------------------------------------
+  useEffect(() => {
+    if (!room) return;
+    const c = connectRoom(room.slug, {
+      onStatus: (s) =>
+        setConnState(s === "connected" ? "connected" : "offline"),
+      onSynced: () => setSynced(true),
+    });
+    setConn(c);
+    return () => {
+      c.destroy();
+      setConn(null);
+      setConnState("connecting");
+      setSynced(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.slug]);
+
+  const objects = useObjects(conn?.objects ?? null);
+  const peers = usePeers(conn);
+
+  // First load: fit the viewport to existing content instead of opening at 0,0.
+  const fitted = useRef(false);
+  useEffect(() => {
+    fitted.current = false;
+  }, [slug]);
+  useEffect(() => {
+    if (fitted.current || objects.length === 0) return;
+    fitted.current = true;
+    const b = inflate(contentBounds(objects)!, 80);
+    const scale = Math.min(
+      1.1,
+      Math.max(
+        0.05,
+        Math.min(window.innerWidth / b.w, (window.innerHeight - 60) / b.h),
+      ),
+    );
+    setViewport({
+      x: window.innerWidth / 2 - (b.x + b.w / 2) * scale,
+      y: (window.innerHeight + 52) / 2 - (b.y + b.h / 2) * scale,
+      scale,
+    });
+  }, [objects, setViewport]);
+
+  // --- physics -----------------------------------------------------------
+  const physics = useMemo(() => {
+    if (!conn) return null;
+    return new PhysicsController({
+      setOverrides: (o) => setPhysicsOverrides(o),
+      broadcast: (deltas) => conn.provider.setAwarenessField("phys", deltas),
+      commit: (id, patch) => updateObject(conn.doc, conn.objects, id, patch),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conn]);
+
+  useEffect(() => () => physics?.destroy(), [physics]);
+
+  useEffect(() => {
+    if (physics && conn?.provider.awareness) {
+      physics.setClientId(conn.provider.awareness.clientID);
+    }
+  }, [physics, conn]);
+
+  useEffect(() => {
+    physics?.syncObjects(objects);
+  }, [physics, objects]);
+
+  useEffect(() => {
+    physics?.updatePeers(
+      peers.map((p) => ({ clientId: p.clientId, deltas: p.phys ?? {} })),
+    );
+  }, [physics, peers]);
+
+  // --- awareness broadcasting -------------------------------------------
+  const sendCursor = useAwarenessField(conn, "cursor", 30);
+  const sendViewport = useAwarenessField(conn, "viewport", 10);
+
+  useEffect(() => {
+    const b: ViewportBounds = visibleWorldBounds(
+      viewport,
+      window.innerWidth,
+      window.innerHeight,
+    );
+    sendViewport(b);
+  }, [viewport, sendViewport]);
+
+  // --- follow mode -------------------------------------------------------
+  useEffect(() => {
+    if (followClientId === null) return;
+    const peer = peers.find((p) => p.clientId === followClientId);
+    if (!peer?.viewport) return;
+    const cx = peer.viewport.x + peer.viewport.w / 2;
+    const cy = peer.viewport.y + peer.viewport.h / 2;
+    const scale = useStore.getState().viewport.scale;
+    setViewport({
+      x: window.innerWidth / 2 - cx * scale,
+      y: window.innerHeight / 2 - cy * scale,
+      scale,
+    });
+  }, [peers, followClientId, setViewport]);
+
+  // --- keyboard shortcuts ------------------------------------------------
+  useEffect(() => {
+    if (!conn) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest("textarea,input")) return;
+      const sel = useStore.getState().selection;
+      const mod = e.ctrlKey || e.metaKey;
+
+      if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) conn.undo.redo();
+        else conn.undo.undo();
+      } else if (mod && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        conn.undo.redo();
+      } else if (mod && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        if (sel.length) {
+          const made = duplicateObjects(conn.doc, conn.objects, sel);
+          if (made.length < sel.length)
+            showToast("Object limit reached for this room");
+          if (made.length) setSelection(made);
+        }
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        if (sel.length) {
+          deleteObjects(conn.doc, conn.objects, sel);
+          setSelection([]);
+        }
+      } else if (e.key === "Escape") {
+        setSelection([]);
+        setEditingId(null);
+        setFollow(null);
+      } else if (
+        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)
+      ) {
+        if (!sel.length) return;
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 2;
+        const dx =
+          e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+        const dy =
+          e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+        const patches: Record<string, { x: number; y: number }> = {};
+        for (const o of objects) {
+          if (sel.includes(o.id)) patches[o.id] = { x: o.x + dx, y: o.y + dy };
+        }
+        updateMany(conn.doc, conn.objects, patches);
+      } else {
+        const tools: Record<string, string> = {
+          v: "select",
+          h: "pan",
+          r: "rect",
+          o: "ellipse",
+          t: "text",
+          s: "sticky",
+          p: "physics",
+          f: "force",
+        };
+        const t = tools[e.key.toLowerCase()];
+        if (t && !mod) useStore.getState().setTool(t as never);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [conn, objects, setSelection, setEditingId, setFollow]);
+
+  // --- drag & drop images ------------------------------------------------
+  const onDrop = useCallback(
+    async (e: React.DragEvent) => {
+      e.preventDefault();
+      if (!conn) return;
+      const file = Array.from(e.dataTransfer.files).find((f) =>
+        f.type.startsWith("image/"),
+      );
+      if (!file) return;
+      const w = toWorld(useStore.getState().viewport, e.clientX, e.clientY);
+      try {
+        showToast("Uploading image…");
+        const { url, w: iw, h: ih } = await uploadImageFile(file, slug);
+        const scale = Math.min(1, 480 / Math.max(iw, ih));
+        const id = createObject(conn.doc, conn.objects, {
+          type: "image",
+          url,
+          x: w.x - (iw * scale) / 2,
+          y: w.y - (ih * scale) / 2,
+          w: Math.round(iw * scale),
+          h: Math.round(ih * scale),
+          createdBy: getUser()?.id ?? "",
+        });
+        if (id) setSelection([id]);
+        showToast("Image added");
+      } catch (err) {
+        showToast(`Image upload failed — ${(err as Error).message}`);
+      }
+    },
+    [conn, slug, setSelection, showToast],
+  );
+
+  // --- render ------------------------------------------------------------
+  if (authed === false) {
+    return <UsernameModal onDone={() => setAuthed(true)} />;
+  }
+  if (roomError) {
+    return (
+      <div className="error-screen">
+        <h2>Room not found</h2>
+        <p className="muted">{roomError}</p>
+        <a className="btn primary" href="/">
+          Create your own canvas
+        </a>
+      </div>
+    );
+  }
+  if (!room || !conn || !physics) {
+    return (
+      <div className="loading-screen">
+        <div className="spinner" />
+        <p>Opening {room ? room.name : "room"}…</p>
+      </div>
+    );
+  }
+
+  const editingObj = editingId
+    ? objects.find((o) => o.id === editingId)
+    : undefined;
+
+  const showHint = synced && objects.length === 0;
+
+  return (
+    <div
+      className="room"
+      onDrop={(e) => void onDrop(e)}
+      onDragOver={(e) => e.preventDefault()}
+    >
+      <ErrorBoundary>
+        <CanvasStage
+          conn={conn}
+          objects={objects}
+          peers={peers}
+          physics={physics}
+          onCursorMove={(pos) => sendCursor(pos)}
+          nodeRefs={nodeRefs.current}
+          stageRef={stageRef}
+        />
+      </ErrorBoundary>
+      <TopBar
+        roomName={room.name}
+        peers={peers}
+        conn={conn}
+        objects={objects}
+      />
+      <Toolbar conn={conn} slug={slug} />
+      {selection.length > 0 && !editingObj && (
+        <StylePanel conn={conn} objects={objects} />
+      )}
+      {editingObj && <TextEditOverlay conn={conn} obj={editingObj} />}
+      <ZoomControls objects={objects} />
+      <Minimap objects={objects} peers={peers} />
+      {replayOpen && (
+        <Suspense fallback={null}>
+          <TimeTravel slug={slug} />
+        </Suspense>
+      )}
+      {showHint && (
+        <div className="canvas-hint">
+          <b>This canvas is empty</b>
+          <span>
+            Press <kbd>R</kbd> and drag to draw a shape, <kbd>S</kbd> for a
+            sticky note, or <kbd>T</kbd> for text
+          </span>
+          <span>
+            <kbd>Space</kbd> + drag to pan · scroll to zoom
+          </span>
+        </div>
+      )}
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}

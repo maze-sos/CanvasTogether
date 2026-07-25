@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+*.local
+.DS_Store
+coverage/
+.turbo/
+*.tsbuildinfo
+.vercel/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+docker-data/
+task.txt
+plan.txt*.zip

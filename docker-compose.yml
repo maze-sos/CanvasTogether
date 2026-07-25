@@ -1,0 +1,135 @@
+name: rcic
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rcic
+      POSTGRES_PASSWORD: rcic
+      POSTGRES_DB: rcic
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rcic -d rcic"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: rcic
+      MINIO_ROOT_PASSWORD: rcic12345
+      # Browsers upload directly with presigned PUTs and Konva loads images with
+      # crossOrigin=anonymous, so the API must answer CORS for any local origin.
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 rcic rcic12345 &&
+      mc mb -p local/rcic-assets &&
+      mc anonymous set download local/rcic-assets &&
+      echo 'minio bucket ready'
+      "
+
+  # --- full profile: run the whole app stack containerized ---
+  api:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://rcic:rcic@postgres:5432/rcic
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: dev-access-secret-change-me
+      JWT_REFRESH_SECRET: dev-refresh-secret-change-me
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_URL: http://localhost:9000/rcic-assets
+      S3_ACCESS_KEY: rcic
+      S3_SECRET_KEY: rcic12345
+      S3_BUCKET: rcic-assets
+      S3_REGION: auto
+      CORS_ORIGIN: http://localhost:5173,http://localhost:4173
+      API_PORT: 3001
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  sync:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/sync/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://rcic:rcic@postgres:5432/rcic
+      JWT_ACCESS_SECRET: dev-access-secret-change-me
+      SYNC_PORT: 3002
+    ports:
+      - "3002:3002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://rcic:rcic@postgres:5432/rcic
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: http://localhost:3001
+        VITE_SYNC_URL: ws://localhost:3002
+    ports:
+      - "4173:80"
+    depends_on:
+      - api
+      - sync
+
+volumes:
+  pgdata:
+  miniodata:

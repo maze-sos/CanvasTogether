@@ -1,0 +1,25 @@
+{
+  "name": "@rcic/worker",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@rcic/db": "workspace:*",
+    "@sentry/node": "^8.30.0",
+    "bullmq": "^5.13.0",
+    "dotenv": "^16.4.5",
+    "ioredis": "^5.4.1",
+    "yjs": "13.6.20",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.5.5",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.4"
+  }
+}

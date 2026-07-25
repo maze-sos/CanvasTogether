@@ -1,0 +1,24 @@
+{
+  "name": "rcic",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --filter \"./packages/**\" run build && pnpm -r --parallel --filter \"./apps/**\" run dev",
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r --if-present run test",
+    "lint": "prettier --check \"**/*.{ts,tsx,md,json,yml,yaml,css,html}\"",
+    "format": "prettier --write \"**/*.{ts,tsx,md,json,yml,yaml,css,html}\"",
+    "db:generate": "pnpm --filter @rcic/db run generate",
+    "db:migrate": "pnpm --filter @rcic/db run migrate:dev",
+    "db:deploy": "pnpm --filter @rcic/db run migrate:deploy",
+    "seed:demo": "pnpm --filter @rcic/db run seed"
+  },
+  "devDependencies": {
+    "prettier": "^3.3.3"
+  }
+}

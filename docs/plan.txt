@@ -1,0 +1,79 @@
+Ready for review
+Select text to add comments on the plan
+Real-Time Collaborative Infinite Canvas — Final Plan
+Context
+48-hour judged hackathon, greenfield repo (RCIC/, currently only task.txt). Goal: a deployed, defensible product — real-time infinite canvas with 5 object types, plus the "creative technical" items (physics, minimap/radar, offline) and bonuses (exports, time travel), backed by visible production-readiness signals (resilience, security, CI/CD, docs).
+
+Core bet: Yjs + Hocuspocus from day one — it makes offline sync, presence/minimap, and time-travel logging cheap; retrofitting any of them onto a plain socket broadcast would not be.
+
+Stack (decided with user)
+Frontend: Vite + React SPA, react-konva renderer, @hocuspocus/provider, y-indexeddb, Matter.js. Deployed to Vercel.
+API: NestJS — guest auth, rooms, R2 presigned uploads, time-travel log reads.
+Sync: separate Hocuspocus process (single instance, no extension-redis).
+Data: Railway Postgres via Prisma; Railway Redis (BullMQ + throttler + idempotency only); Cloudflare R2 for images/audio (public-read bucket, presigned PUT).
+Ops: GitHub Actions CI/CD → Railway (api, sync, worker) + Vercel (web); Sentry; /health endpoints + free external uptime monitor.
+Repo layout (pnpm workspaces)
+apps/web        Vite React SPA
+apps/api        NestJS REST
+apps/sync       Hocuspocus server (small: index.ts + hooks)
+apps/worker     BullMQ worker (snapshot compaction; small)
+packages/shared types + zod schemas for canvas objects, awareness payloads, DTOs
+Local development (Docker)
+docker-compose.yml at the repo root: postgres, redis, and MinIO (S3-API compatible → stands in for R2 locally; StorageService just gets a different endpoint via env, which proves the storage abstraction/exit-plan claim). One docker compose up -d gives every backend dependency; a bootstrap step creates the MinIO bucket + CORS config.
+Apps run on the host (pnpm dev → api, sync, worker, web with hot reload) pointed at the containers — fastest inner loop for a 48h build; .env.example committed with local-compose defaults so setup is copy-and-go.
+Dockerfiles for api/sync/worker (multi-stage, pnpm-aware) + a docker compose --profile full up mode that runs the whole stack containerized — one-command demo on any machine, and Railway builds from the same Dockerfiles so local and prod images are identical (no nixpacks drift).
+Data model (Prisma, apps/api owns schema; sync/worker import the client)
+User — id, username, color, isGuest, createdAt
+Room — id, slug (share token, nanoid), name, createdById, createdAt
+DocSnapshot — roomId (unique), state (bytes), updatedAt — read/written by @hocuspocus/extension-database (fetch/store via Prisma). This is the recovery system.
+UpdateLog — id, roomId, actorId, update (bytes), createdAt — appended in a Hocuspocus hook from day one. Doubles as time-travel source and audit log.
+Asset — id, roomId, uploaderId, kind (image|audio), key, mime, size
+Yjs document shape (per room)
+Y.Map("objects"): objectId → Y.Map { type, x, y, w, h, rotation, z, props }. Text/sticky content is Y.Text nested in props (collaborative text editing for free).
+Awareness (ephemeral, never logged): { user{name,color}, cursor, viewport bounds, physicsDeltas }. Minimap radar and in-flight physics ride here — never through Y.Map.
+Authentication (guest mode + username, per spec)
+Issue: POST /auth/guest { username } — class-validator checks username (2–24 chars, charset allowlist); server creates a User row (isGuest, assigned color) and returns two HS256 JWTs (@nestjs/jwt, secrets from env): a short-lived access token (1 h, claims { sub: userId, username, color }) and a long-lived refresh token (30 d, claim { sub, type: "refresh" }). Endpoint is throttled (abuse target #1).
+Refresh (stay logged in): POST /auth/refresh accepts the refresh token, verifies type + signature + that the User row still exists, and returns a fresh access token (and rotated refresh token). The web app's API client auto-refreshes on any 401 and proactively before expiry, so a guest keeps their identity/color for up to 30 days without re-entering a username. Also throttled.
+Client session: both tokens in localStorage (acceptable for guest-tier auth; httpOnly cookie noted in ARCHITECTURE.md as the hardening step for real accounts). On app load a valid or refreshable token restores identity — the username modal only appears when both tokens are dead.
+WS + refresh: @hocuspocus/provider takes token as an async function — each (re)connect fetches a currently-valid access token, so long-lived canvas sessions and offline→online reconnects never fail on an expired JWT.
+REST protection: a global Nest JwtAuthGuard on everything except /auth/guest and /health. request.user from the verified token is the only source of userId — the client never supplies its own ID (rooms.createdById, uploads.uploaderId, history access).
+WebSocket protection: the Hocuspocus provider sends the same JWT as its connection token; onAuthenticate verifies signature + expiry and that the room slug exists, then attaches { userId, username, color } to the connection context — used for the UpdateLog actorId (audit trail) and to stamp awareness identity. Invalid token → connection refused.
+Access model: possession of the room slug (unguessable nanoid link) = permission to join, per the shareable-link requirement. Per-room connection cap enforced in onConnect. Exit path to real accounts (email/OAuth) is additive — guard and AuthService stay, only the issue flow changes; noted in ARCHITECTURE.md.
+Key flows
+Rooms: POST /rooms → slug; share link /r/:slug; joining = open the page.
+Uploads: POST /uploads/presign — class-validator checks MIME allowlist + size cap before presigning R2 PUT; client downscales images to ≤2048 px (canvas resize) before upload so huge photos don't tank render perf; canvas object stores the public URL.
+Audio: MediaRecorder → webm/opus blob → same presign flow → audio object with play UI. Mic-permission denial → toast explaining it, tool stays usable for playback.
+Physics: client-side Matter.js. Ownership = last user to grab the object simulates it; in-flight positions broadcast via awareness at ~20 Hz; on Matter's sleepStart, owner commits the resting position to Y.Map once. Throw velocity from pointer release. Attract/repel (explicitly in the spec): a force-field tool — hold to pull nearby physics objects toward the cursor, modifier key to push. If an owner disconnects mid-flight (awareness entry vanishes), the lowest-clientID remaining peer adopts the object's simulation so nothing freezes mid-air.
+Minimap: simplified rects from the objects map + colored viewport rects of other users from awareness; click-to-jump.
+Offline: y-indexeddb persistence + connection-status badge; Hocuspocus provider resyncs the diff on reconnect. (Asset uploads require online — acceptable, documented.)
+Time travel: GET /rooms/:slug/history pages the UpdateLog; client rebuilds a fresh Y.Doc applying updates against a slider/play control in a read-only overlay.
+Exports (all client-side, no server rendering): JSON = serialize objects map; PNG = Konva stage.toDataURL() sized to content bounds; SVG = serializer over the object model (stretch — cut first). Canvas-taint gotcha: cross-origin images poison toDataURL — the R2 bucket must send CORS headers and every Konva image loads with crossOrigin="anonymous", or PNG export silently breaks the moment one image exists.
+Infinite canvas perf: stage position/scale transform, wheel-zoom-to-pointer, drag pan, pinch on touch; viewport culling (skip rendering objects outside bounds) + Konva layer separation (static content / active drags / cursors).
+Editor completeness & UX (gaps a judge would feel immediately)
+Undo/redo: Y.UndoManager over the objects map with trackedOrigins scoped to the local client — Ctrl+Z undoes your changes only, never a collaborator's. Near-free with Yjs, unacceptable to ship without.
+Text editing: Konva cannot edit text. Double-click spawns a DOM <textarea> overlay positioned/scaled to match the node (the standard Konva pattern); commits into the object's Y.Text so two users can edit the same note concurrently.
+Selection & arrangement: shift-click + marquee multi-select feeding one Transformer; bring-to-front/send-to-back writing z; style panel (fill, stroke, font size, sticky color) editing the selected objects' Y.Maps.
+Keyboard shortcuts: Delete, Ctrl+Z/Y, Ctrl+D duplicate, arrow-key nudge, Esc deselect, Space+drag pan.
+Presence UI beyond cursors: avatar stack in the top bar from awareness; clicking an avatar jumps to (and follows) that user's viewport — pairs with the minimap radar.
+Connection UX: status pill (synced / offline / reconnecting), React error boundary around the canvas, loading skeleton while the doc hydrates.
+First impression: minimal landing page (create room + your name, recent rooms from localStorage), title/favicon/OG meta in index.html, and a seeded demo room with pre-placed content + physics objects so judges land on something alive, not a blank grid.
+Production-readiness (user's tiers, placed in the schedule)
+Tier 1 (built for real): StorageService/CacheService NestJS providers wrapping R2 & Redis SDKs; cockatiel timeout+retry+circuit-breaker on outbound calls; @nestjs/throttler on REST + per-room connection/object caps in Hocuspocus hooks; helmet, strict CORS, class-validator DTOs; nestjs-pino; pinned versions for yjs/hocuspocus/ws + lockfile + npm audit + Dependabot; GitHub Actions lint→typecheck→test→build→deploy, with prisma migrate deploy as a pipeline step before app rollout (schema drift is the classic 3am deploy-breaker); env config validated at boot with a zod schema (fail fast on a missing secret, not at first request); graceful shutdown — SIGTERM handler calls hocuspocus.destroy() to flush every open doc through extension-database before exit, otherwise every Railway redeploy silently drops the last seconds of edits.
+Tier 2 (free via reuse): audit log = UpdateLog + actor; BullMQ worker periodically merges updates into fresh DocSnapshots for fast room loads but never deletes UpdateLog rows — time travel needs the full history, so compaction accelerates reads without destroying the replay source (the two were contradictory until stated); Redis idempotency keys on room-create/export POSTs; graceful degradation — Redis down disables throttle/jobs not the canvas, R2 failure shows retry button, Postgres outage pauses persistence while live rooms keep collaborating (Yjs state lives in sync-process memory — a true resilience claim).
+Tier 3 (managed): Railway Postgres backups; Sentry on all four processes (web, api, sync, worker — the sync process is where the scariest bugs live, don't leave it blind); /health on api and sync + BetterStack/UptimeRobot ping.
+Tier 4 (docs, final hour): ARCHITECTURE.md — dependency exit plans (R2↔S3 is config in StorageService; Loro as documented Yjs fallback) + "if X is down, Y happens" table.
+Build order
+Day 1 AM — skeleton deployed first: pnpm monorepo, docker-compose (postgres/redis/ minio) + .env.example, Prisma schema + migration, zod env validation, full auth flow (guest + refresh JWTs, REST guard, Hocuspocus onAuthenticate), rooms CRUD, Hocuspocus with extension-database + UpdateLog hook + SIGTERM flush, CI pipeline incl. migrate deploy, deploy all services to Railway/Vercel while trivial to debug. Day 1 PM — canvas core: pan/zoom/culling, object create/move/resize/delete through Yjs, shapes + text (textarea overlay) + sticky notes, selection/Transformer + marquee, undo/redo (Y.UndoManager), keyboard shortcuts, live cursors, responsive/touch input. Day 2 AM — media + creative items: R2 presign (+ bucket CORS, crossOrigin loads, client downscale) + image + audio objects, minimap/radar + avatar stack/follow, y-indexeddb offline + status pill, Tier-1 hardening (throttler, helmet, caps, pino, cockatiel). Day 2 PM — high-score items + polish: physics (throw/collide/attract-repel), time-travel replay UI, PNG/JSON export, landing page + demo room seed, Sentry + uptime monitor, ARCHITECTURE.md, demo pass; SVG export only if time remains.
+
+Verification
+Auth: request without/with expired JWT → 401 on REST and refused WS connection; expired access token + valid refresh token → silent refresh, no username re-prompt; username persists across page refresh; UpdateLog rows carry the correct actorId.
+Sync: two browser windows in one room — object edits, text typing, cursor movement reflect live in both.
+Recovery: restart the sync service mid-session → room state reloads from DocSnapshot.
+Offline: DevTools offline in one window → make edits → reconnect → edits merge in the other window; page reload while offline preserves state via IndexedDB.
+Physics: throw an object in window A → window B sees flight via awareness and identical resting position via Yjs commit.
+Editor: Ctrl+Z after a collaborator's edit undoes only your own change; double-click edits text live in both windows; PNG export of a canvas containing an R2 image downloads untainted.
+Deploy safety: trigger a Railway redeploy mid-session → SIGTERM flush means no lost edits after reconnect.
+Perf: seed script drops 150 mixed objects → pan/zoom stays smooth (culling working).
+Time travel: replay slider reconstructs the session in order.
+Local stack: fresh clone → docker compose up -d + pnpm dev reaches a working room using only .env.example values; --profile full runs everything containerized.
+Prod checks: /health green on deployed URLs, CI runs lint/typecheck/test/build on PR, rate-limit returns 429 under a quick loop, presign rejects a disallowed MIME.

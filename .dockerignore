@@ -1,0 +1,8 @@
+# Never ship host installs or build output into the build context — each
+# Dockerfile installs and builds inside the container (and Windows pnpm
+# junctions in node_modules break Docker's context loader outright).
+**/node_modules
+**/dist
+.git
+.env
+.env.local

@@ -1,0 +1,69 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String
+  color     String
+  isGuest   Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  rooms   Room[]
+  assets  Asset[]
+  updates UpdateLog[]
+}
+
+model Room {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+
+  snapshot DocSnapshot?
+  updates  UpdateLog[]
+  assets   Asset[]
+}
+
+// Latest merged Yjs state per room — written by @hocuspocus/extension-database
+// and by the worker's compaction job. This is the recovery system.
+model DocSnapshot {
+  roomId    String   @id
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  state     Bytes
+  updatedAt DateTime @updatedAt
+}
+
+// Append-only Yjs update log. Time-travel replay source AND audit log.
+// Never deleted by compaction.
+model UpdateLog {
+  id        BigInt   @id @default(autoincrement())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id])
+  update    Bytes
+  createdAt DateTime @default(now())
+
+  @@index([roomId, id])
+}
+
+model Asset {
+  id         String   @id @default(cuid())
+  roomId     String
+  room       Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  uploaderId String
+  uploader   User     @relation(fields: [uploaderId], references: [id])
+  kind       String // image | audio
+  key        String
+  mime       String
+  size       Int
+  createdAt  DateTime @default(now())
+}

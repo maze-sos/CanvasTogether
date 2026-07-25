@@ -1,0 +1,34 @@
+{
+  "name": "@rcic/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@hocuspocus/provider": "2.15.2",
+    "@rcic/shared": "workspace:*",
+    "konva": "^9.3.14",
+    "matter-js": "^0.20.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-konva": "^18.2.10",
+    "react-router-dom": "^6.26.2",
+    "y-indexeddb": "^9.0.12",
+    "yjs": "13.6.20",
+    "zustand": "^4.5.5"
+  },
+  "devDependencies": {
+    "@types/matter-js": "^0.19.7",
+    "@types/react": "^18.3.8",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.7"
+  }
+}
