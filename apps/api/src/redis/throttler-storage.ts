@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import type { ThrottlerStorage } from "@nestjs/throttler";
 import type { ThrottlerStorageRecord } from "@nestjs/throttler/dist/throttler-storage-record.interface";
-import { RedisService } from "./redis.service";
+import type { RedisService } from "./redis.service";
 
 /**
  * Redis-backed throttler storage: rate-limit state is shared across API

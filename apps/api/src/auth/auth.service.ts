@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { prisma } from "@rcic/db";
-import { AuthResponse, AuthUser, USER_COLORS } from "@rcic/shared";
+import type { AuthResponse, AuthUser } from "@rcic/shared";
+import { USER_COLORS } from "@rcic/shared";
 import * as jwt from "jsonwebtoken";
 import { env } from "../env";
 

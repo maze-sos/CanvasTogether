@@ -9,9 +9,9 @@ import {
 } from "@nestjs/common";
 import type { AccessClaims } from "../auth/auth.service";
 import { CurrentUser } from "../auth/current-user.decorator";
-import { RedisService } from "../redis/redis.service";
-import { CreateRoomDto } from "./dto";
-import { RoomsService } from "./rooms.service";
+import type { RedisService } from "../redis/redis.service";
+import type { CreateRoomDto } from "./dto";
+import type { RoomsService } from "./rooms.service";
 
 @Controller("rooms")
 export class RoomsController {

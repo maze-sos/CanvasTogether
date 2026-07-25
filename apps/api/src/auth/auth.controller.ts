@@ -1,7 +1,7 @@
 import { Body, Controller, HttpCode, Post } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
-import { AuthService } from "./auth.service";
-import { GuestDto, RefreshDto } from "./dto";
+import type { AuthService } from "./auth.service";
+import type { GuestDto, RefreshDto } from "./dto";
 import { Public } from "./public.decorator";
 
 @Controller("auth")

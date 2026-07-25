@@ -1,8 +1,8 @@
 import { Controller, Get } from "@nestjs/common";
 import { prisma } from "@rcic/db";
 import { Public } from "../auth/public.decorator";
-import { RedisService } from "../redis/redis.service";
-import { StorageService } from "../uploads/storage.service";
+import type { RedisService } from "../redis/redis.service";
+import type { StorageService } from "../uploads/storage.service";
 
 @Controller("health")
 export class HealthController {

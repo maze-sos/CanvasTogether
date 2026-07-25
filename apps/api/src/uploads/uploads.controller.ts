@@ -6,12 +6,13 @@ import {
   Post,
 } from "@nestjs/common";
 import { prisma } from "@rcic/db";
-import { PresignResponse, validateUpload } from "@rcic/shared";
+import type { PresignResponse } from "@rcic/shared";
+import { validateUpload } from "@rcic/shared";
 import type { AccessClaims } from "../auth/auth.service";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { randomId } from "../lib/ids";
-import { PresignDto } from "./dto";
-import { StorageService } from "./storage.service";
+import type { PresignDto } from "./dto";
+import type { StorageService } from "./storage.service";
 
 const EXT: Record<string, string> = {
   "image/png": "png",

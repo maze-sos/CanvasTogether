@@ -43,13 +43,16 @@ jobs:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    # Secrets must live at job level: a step-level `if:` is evaluated before
+    # that step's own `env:` block exists, so step-scoped guards never fire.
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Deploy backend to Railway
         if: env.RAILWAY_TOKEN != ''
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: |
           npm i -g @railway/cli
           railway up --ci --service api
@@ -58,8 +61,6 @@ jobs:
 
       - name: Deploy frontend to Vercel
         if: env.VERCEL_TOKEN != ''
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           npm i -g vercel
           vercel deploy --prod --token "$VERCEL_TOKEN" --cwd apps/web

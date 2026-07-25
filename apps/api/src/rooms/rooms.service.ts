@@ -4,7 +4,8 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { prisma } from "@rcic/db";
-import { HistoryResponse, LIMITS, RoomResponse } from "@rcic/shared";
+import type { HistoryResponse, RoomResponse } from "@rcic/shared";
+import { LIMITS } from "@rcic/shared";
 import { randomId } from "../lib/ids";
 
 @Injectable()

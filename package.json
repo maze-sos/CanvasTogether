@@ -11,7 +11,7 @@
     "build": "pnpm -r run build",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r --if-present run test",
-    "lint": "prettier --check \"**/*.{ts,tsx,md,json,yml,yaml,css,html}\"",
+    "lint": "prettier --check \"**/*.{ts,tsx,md,json,yml,yaml,css,html}\" && eslint .",
     "format": "prettier --write \"**/*.{ts,tsx,md,json,yml,yaml,css,html}\"",
     "db:generate": "pnpm --filter @rcic/db run generate",
     "db:migrate": "pnpm --filter @rcic/db run migrate:dev",
@@ -19,6 +19,9 @@
     "seed:demo": "pnpm --filter @rcic/db run seed"
   },
   "devDependencies": {
-    "prettier": "^3.3.3"
+    "eslint": "^10.8.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.3.3",
+    "typescript-eslint": "^8.65.0"
   }
 }

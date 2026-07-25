@@ -1,12 +1,8 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  Injectable,
-  UnauthorizedException,
-} from "@nestjs/common";
-import { Reflector } from "@nestjs/core";
+import type { CanActivate, ExecutionContext } from "@nestjs/common";
+import { Injectable, UnauthorizedException } from "@nestjs/common";
+import type { Reflector } from "@nestjs/core";
 import type { Request } from "express";
-import { AuthService } from "./auth.service";
+import type { AuthService } from "./auth.service";
 import { IS_PUBLIC_KEY } from "./public.decorator";
 
 @Injectable()
