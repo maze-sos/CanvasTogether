@@ -8,14 +8,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import type { RoomResponse, ViewportBounds } from "@rcic/shared";
+import { canEdit } from "@rcic/shared";
 import { CanvasStage } from "../canvas/CanvasStage";
 import { contentBounds, inflate } from "../canvas/geometry";
 import { TextEditOverlay } from "../canvas/TextEditOverlay";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { Minimap } from "../components/Minimap";
 import { StylePanel } from "../components/StylePanel";
+import { Toaster } from "../components/Toaster";
 import { Toolbar } from "../components/Toolbar";
 import { TopBar } from "../components/TopBar";
 import { UsernameModal } from "../components/UsernameModal";
@@ -43,6 +45,10 @@ const TimeTravel = lazy(() =>
 
 export function Room() {
   const { slug = "" } = useParams();
+  const [params] = useSearchParams();
+  // Capability token for people who reached this file through a share link
+  // rather than project membership.
+  const shareToken = params.get("share") ?? undefined;
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [room, setRoom] = useState<RoomResponse | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
@@ -54,7 +60,6 @@ export function Room() {
     viewport,
     selection,
     editingId,
-    toast,
     replayOpen,
     followClientId,
     synced,
@@ -68,6 +73,11 @@ export function Room() {
     showToast,
   } = useStore();
 
+  // Until the server tells us otherwise, assume we may edit: the canvas mounts
+  // before the room lookup resolves, and flipping controls off then on again is
+  // worse than the brief optimism. The server is the actual gate.
+  const mayEdit = room ? canEdit(room.access ?? "editor") : true;
+
   // --- session gate ------------------------------------------------------
   useEffect(() => {
     void hasSession().then(setAuthed);
@@ -77,14 +87,14 @@ export function Room() {
   useEffect(() => {
     if (!authed) return;
     api
-      .getRoom(slug)
+      .getRoom(slug, shareToken)
       .then((r) => {
         setRoom(r);
         rememberRoom(r.slug, r.name);
         document.title = `${r.name} — CanvasTogether`;
       })
       .catch((err) => setRoomError((err as Error).message));
-  }, [authed, slug]);
+  }, [authed, slug, shareToken]);
 
   // --- Yjs connection ----------------------------------------------------
   useEffect(() => {
@@ -93,6 +103,7 @@ export function Room() {
       onStatus: (s) =>
         setConnState(s === "connected" ? "connected" : "offline"),
       onSynced: () => setSynced(true),
+      shareToken,
     });
     setConn(c);
     return () => {
@@ -102,7 +113,7 @@ export function Room() {
       setSynced(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room?.slug]);
+  }, [room?.slug, shareToken]);
 
   const objects = useObjects(conn?.objects ?? null);
   const peers = usePeers(conn);
@@ -196,6 +207,18 @@ export function Room() {
       const sel = useStore.getState().selection;
       const mod = e.ctrlKey || e.metaKey;
 
+      // Viewers keep navigation (Escape, tools that only change local state)
+      // but every mutating shortcut is inert. The server refuses their writes
+      // regardless — this just avoids the confusing no-op.
+      if (!mayEdit) {
+        if (e.key === "Escape") {
+          setSelection([]);
+          setEditingId(null);
+          setFollow(null);
+        }
+        return;
+      }
+
       if (mod && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) conn.undo.redo();
@@ -252,13 +275,13 @@ export function Room() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [conn, objects, setSelection, setEditingId, setFollow]);
+  }, [conn, objects, mayEdit, setSelection, setEditingId, setFollow]);
 
   // --- drag & drop images ------------------------------------------------
   const onDrop = useCallback(
     async (e: React.DragEvent) => {
       e.preventDefault();
-      if (!conn) return;
+      if (!conn || !mayEdit) return;
       const file = Array.from(e.dataTransfer.files).find((f) =>
         f.type.startsWith("image/"),
       );
@@ -266,7 +289,11 @@ export function Room() {
       const w = toWorld(useStore.getState().viewport, e.clientX, e.clientY);
       try {
         showToast("Uploading image…");
-        const { url, w: iw, h: ih } = await uploadImageFile(file, slug);
+        const {
+          url,
+          w: iw,
+          h: ih,
+        } = await uploadImageFile(file, slug, shareToken);
         const scale = Math.min(1, 480 / Math.max(iw, ih));
         const id = createObject(conn.doc, conn.objects, {
           type: "image",
@@ -283,7 +310,7 @@ export function Room() {
         showToast(`Image upload failed — ${(err as Error).message}`);
       }
     },
-    [conn, slug, setSelection, showToast],
+    [conn, slug, shareToken, mayEdit, setSelection, showToast],
   );
 
   // --- render ------------------------------------------------------------
@@ -293,8 +320,11 @@ export function Room() {
   if (roomError) {
     return (
       <div className="error-screen">
-        <h2>Room not found</h2>
+        <h2>Can&apos;t open this canvas</h2>
         <p className="muted">{roomError}</p>
+        <p className="muted">
+          It may have been deleted, or the share link revoked.
+        </p>
         <a className="btn primary" href="/">
           Create your own canvas
         </a>
@@ -314,7 +344,7 @@ export function Room() {
     ? objects.find((o) => o.id === editingId)
     : undefined;
 
-  const showHint = synced && objects.length === 0;
+  const showHint = synced && objects.length === 0 && mayEdit;
 
   return (
     <div
@@ -331,19 +361,23 @@ export function Room() {
           onCursorMove={(pos) => sendCursor(pos)}
           nodeRefs={nodeRefs.current}
           stageRef={stageRef}
+          readOnly={!mayEdit}
         />
       </ErrorBoundary>
       <TopBar
-        roomName={room.name}
+        room={room}
         peers={peers}
         conn={conn}
         objects={objects}
+        mayEdit={mayEdit}
       />
-      <Toolbar conn={conn} slug={slug} />
-      {selection.length > 0 && !editingObj && (
+      {mayEdit && <Toolbar conn={conn} slug={slug} shareToken={shareToken} />}
+      {mayEdit && selection.length > 0 && !editingObj && (
         <StylePanel conn={conn} objects={objects} />
       )}
-      {editingObj && <TextEditOverlay conn={conn} obj={editingObj} />}
+      {mayEdit && editingObj && (
+        <TextEditOverlay conn={conn} obj={editingObj} />
+      )}
       <ZoomControls objects={objects} />
       <Minimap objects={objects} peers={peers} />
       {replayOpen && (
@@ -363,7 +397,7 @@ export function Room() {
           </span>
         </div>
       )}
-      {toast && <div className="toast">{toast}</div>}
+      <Toaster />
     </div>
   );
 }

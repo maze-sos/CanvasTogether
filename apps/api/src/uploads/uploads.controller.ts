@@ -11,6 +11,7 @@ import type { PresignResponse } from "@rcic/shared";
 import { validateUpload } from "@rcic/shared";
 import type { AccessClaims } from "../auth/auth.service";
 import { CurrentUser } from "../auth/current-user.decorator";
+import { AccessService } from "../authz/access.service";
 import { randomId } from "../lib/ids";
 import { rejectUnknownActor } from "../lib/prisma-errors";
 // Value import: ValidationPipe reads the class out of design:paramtypes, which
@@ -32,7 +33,10 @@ const EXT: Record<string, string> = {
 
 @Controller("uploads")
 export class UploadsController {
-  constructor(private readonly storage: StorageService) {}
+  constructor(
+    private readonly storage: StorageService,
+    private readonly access: AccessService,
+  ) {}
 
   @Post("presign")
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
@@ -44,11 +48,15 @@ export class UploadsController {
     const problem = validateUpload(dto);
     if (problem) throw new BadRequestException(problem);
 
-    const room = await prisma.room.findUnique({
-      where: { slug: dto.roomSlug },
-      select: { id: true },
-    });
-    if (!room) throw new NotFoundException("Room not found");
+    // Uploading is an edit: a viewer must not be able to put objects in the
+    // bucket, and a stranger must not be able to attach assets to any slug they
+    // happen to know.
+    const { room } = await this.access.requireFileAccess(
+      dto.roomSlug,
+      user.sub,
+      "editor",
+      dto.shareToken,
+    );
 
     const key = `rooms/${room.id}/${randomId(16)}.${EXT[dto.mime] ?? "bin"}`;
 

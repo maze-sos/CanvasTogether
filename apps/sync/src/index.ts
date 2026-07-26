@@ -11,6 +11,7 @@ import { env } from "./env";
 import { UpdateLogWriter } from "./log-writer";
 import { log } from "./logger";
 import { PendingConnections } from "./pending-connections";
+import { parseHandshakeToken, resolveAccess } from "./permissions";
 import { TtlCache } from "./ttl-cache";
 
 interface ConnUser {
@@ -102,10 +103,17 @@ const server = Server.configure({
     }),
   ],
 
-  async onAuthenticate({ token, documentName, instance, socketId }) {
+  async onAuthenticate({
+    token,
+    documentName,
+    instance,
+    socketId,
+    connection,
+  }) {
+    const handshake = parseHandshakeToken(token);
     let payload: jwt.JwtPayload;
     try {
-      payload = jwt.verify(token, env.JWT_ACCESS_SECRET, {
+      payload = jwt.verify(handshake.jwt, env.JWT_ACCESS_SECRET, {
         algorithms: ["HS256"],
       }) as jwt.JwtPayload;
     } catch {
@@ -119,12 +127,18 @@ const server = Server.configure({
 
     pending.reserve(documentName, socketId);
     try {
-      const [roomId, userId] = await Promise.all([
-        rooms.get(documentName),
-        knownUsers.get(payload.sub),
-      ]);
-      if (!roomId) throw new Error("Room does not exist");
+      const userId = await knownUsers.get(payload.sub);
       if (!userId) throw new Error("Unauthorized: unknown user");
+
+      const resolved = await resolveAccess(
+        documentName,
+        payload.sub,
+        handshake.share,
+      );
+      if (!resolved) throw new Error("Room does not exist");
+      if (resolved.access === "none") {
+        throw new Error("Forbidden: no access to this file");
+      }
 
       const doc = instance.documents.get(documentName);
       const established = doc ? doc.getConnectionsCount() : 0;
@@ -136,12 +150,17 @@ const server = Server.configure({
         throw new Error("Room is full");
       }
 
+      // Viewers get a read-only socket: hocuspocus then refuses their sync
+      // updates server-side. Hiding the edit controls in the UI is a courtesy;
+      // this is the actual enforcement.
+      if (resolved.access === "viewer") connection.readOnly = true;
+
       const user: ConnUser = {
         id: payload.sub,
         username: (payload.username as string) ?? "guest",
         color: (payload.color as string) ?? "#3b82f6",
       };
-      return { user };
+      return { user, access: resolved.access };
     } catch (err) {
       pending.release(documentName, socketId);
       throw err;

@@ -77,3 +77,49 @@ Perf: seed script drops 150 mixed objects → pan/zoom stays smooth (culling wor
 Time travel: replay slider reconstructs the session in order.
 Local stack: fresh clone → docker compose up -d + pnpm dev reaches a working room using only .env.example values; --profile full runs everything containerized.
 Prod checks: /health green on deployed URLs, CI runs lint/typecheck/test/build on PR, rate-limit returns 429 under a quick loop, presign rejects a disallowed MIME.
+
+Update Todos
+
+Phase 0: git baseline commit, fix CI deploy guard, add ESLint
+
+A1: UpdateLog writer rewrite (log-writer.ts, caches, pino in sync/worker)
+
+A2: Compaction fix (CompactionState HWM, guarded write, compact.ts)
+
+A3: Sentry instrument.ts + AllExceptionsFilter + process handlers
+
+A4+A5: auth tightening + connection cap TOCTOU
+
+A6+A7: asset lifecycle (status/complete/GC) + schema indexes migration
+
+A8+A9+A10: health split, idempotency 409, env/throttle/compose
+
+A11: tests (api e2e+unit, sync log-writer, worker compact) + CI services
+
+Phase A verification (build/test/lint + pg-down drill + two-window smoke)
+
+B1: schema evolution + migrate reset re-baseline + seed
+
+B2: auth endpoints (register/login/refresh rotation/logout/me) + EmailService seam
+
+B3: authz guards + projects/share modules + sync permission resolution + readOnly
+
+B4: web dashboard/login/register/project/settings pages + viewer mode
+
+Phase B verification (e2e role matrix, two-window share-link test)
+
+C0: zustand selectors, Modal a11y, toast variants+aria-live
+
+C1-C3: object names, layers panel, grouping
+
+C4-C6: live transform, peer selections, rotate handle icon
+
+C7-C9: audio mini player, image editing, hover effects
+
+C10: replay WebM download
+
+C11: visual identity (logo, fonts, tokens, StylePanel, reduced-motion)
+
+C12+C13: landing rebuild, tutorials page, onboarding + cheat sheet
+
+Phase C verification (two-window features, profiler, bundle, a11y)

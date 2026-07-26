@@ -68,15 +68,24 @@ export class RoomsController {
   }
 
   @Get(":slug")
-  get(@Param("slug") slug: string) {
-    return this.rooms.getBySlug(slug);
+  get(
+    @Param("slug") slug: string,
+    @CurrentUser() user: AccessClaims,
+    @Query("share") shareToken?: string,
+  ) {
+    return this.rooms.getBySlug(slug, user.sub, shareToken);
   }
 
   // Each page carries up to HISTORY_PAGE_SIZE base64 Yjs updates, so this is the
   // heaviest read in the API — throttled well below the global default.
   @Get(":slug/history")
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  history(@Param("slug") slug: string, @Query("cursor") cursor?: string) {
-    return this.rooms.history(slug, cursor);
+  history(
+    @Param("slug") slug: string,
+    @CurrentUser() user: AccessClaims,
+    @Query("cursor") cursor?: string,
+    @Query("share") shareToken?: string,
+  ) {
+    return this.rooms.history(slug, user.sub, cursor, shareToken);
   }
 }

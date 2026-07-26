@@ -48,9 +48,11 @@ const TOOLS: Array<{
 interface Props {
   conn: RoomConnection;
   slug: string;
+  /** Passed through to uploads so share-link editors can attach media. */
+  shareToken?: string;
 }
 
-export function Toolbar({ conn, slug }: Props) {
+export function Toolbar({ conn, slug, shareToken }: Props) {
   const { tool, setTool, viewport, showToast, setSelection } = useStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const [recording, setRecording] = useState(false);
@@ -64,7 +66,7 @@ export function Toolbar({ conn, slug }: Props) {
   const insertImage = async (file: File) => {
     try {
       showToast("Uploading image…");
-      const { url, w, h } = await uploadImageFile(file, slug);
+      const { url, w, h } = await uploadImageFile(file, slug, shareToken);
       const c = viewportCenter();
       const scale = Math.min(1, 480 / Math.max(w, h));
       const id = createObject(conn.doc, conn.objects, {
@@ -105,7 +107,7 @@ export function Toolbar({ conn, slug }: Props) {
         });
         try {
           showToast("Uploading voice note…");
-          const url = await uploadAudioBlob(blob, slug);
+          const url = await uploadAudioBlob(blob, slug, shareToken);
           const c = viewportCenter();
           createObject(conn.doc, conn.objects, {
             type: "audio",

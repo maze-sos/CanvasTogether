@@ -7,7 +7,9 @@ import { prisma } from "@rcic/db";
 import { env } from "./env";
 import { AuthModule } from "./auth/auth.module";
 import { JwtAuthGuard } from "./auth/jwt-auth.guard";
+import { AuthzModule } from "./authz/authz.module";
 import { HealthModule } from "./health/health.module";
+import { ProjectsModule } from "./projects/projects.module";
 import { RedisModule } from "./redis/redis.module";
 import { RedisThrottlerStorage } from "./redis/throttler-storage";
 import { RoomsModule } from "./rooms/rooms.module";
@@ -37,6 +39,8 @@ import { UploadsModule } from "./uploads/uploads.module";
     }),
     RedisModule,
     AuthModule,
+    AuthzModule,
+    ProjectsModule,
     RoomsModule,
     UploadsModule,
     HealthModule,

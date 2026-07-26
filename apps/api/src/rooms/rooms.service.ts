@@ -4,35 +4,77 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { prisma } from "@rcic/db";
-import type { HistoryResponse, RoomResponse } from "@rcic/shared";
+import type { AccessLevel, HistoryResponse, RoomResponse } from "@rcic/shared";
 import { LIMITS } from "@rcic/shared";
+import { AccessService } from "../authz/access.service";
 import { randomId } from "../lib/ids";
 import { rejectUnknownActor } from "../lib/prisma-errors";
 
 @Injectable()
 export class RoomsService {
+  constructor(private readonly access: AccessService) {}
+
+  /**
+   * Quick-create from the landing page: a canvas with no project, reachable by
+   * anyone who has the slug. Files created inside a project go through
+   * ProjectsService.createFile instead and are governed by membership.
+   */
   async create(name: string, createdById: string): Promise<RoomResponse> {
     const room = await prisma.room
       .create({
         data: { name, slug: randomId(20), createdById },
       })
       .catch(rejectUnknownActor);
-    return this.toResponse(room);
+    return this.toResponse(room, "editor");
   }
 
-  async getBySlug(slug: string): Promise<RoomResponse> {
-    const room = await prisma.room.findUnique({ where: { slug } });
-    if (!room) throw new NotFoundException("Room not found");
-    return this.toResponse(room);
+  async getBySlug(
+    slug: string,
+    userId: string,
+    shareToken?: string,
+  ): Promise<RoomResponse> {
+    const { room, access } = await this.access.fileAccess(
+      slug,
+      userId,
+      shareToken,
+    );
+    // Not "403": whether a canvas exists behind a slug is itself information.
+    if (access === "none") throw new NotFoundException("Room not found");
+
+    const full = await prisma.room.findUnique({
+      where: { id: room.id },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        createdAt: true,
+        projectId: true,
+        project: { select: { name: true } },
+      },
+    });
+    if (!full) throw new NotFoundException("Room not found");
+    return {
+      ...this.toResponse(full, access),
+      projectName: full.project?.name ?? null,
+    };
   }
 
   /**
    * Pages the append-only Yjs update log (time-travel source / audit log).
-   * Cursor is the last seen UpdateLog id.
+   * Cursor is the last seen UpdateLog id. Requires at least view access.
    */
-  async history(slug: string, cursor?: string): Promise<HistoryResponse> {
-    const room = await prisma.room.findUnique({ where: { slug } });
-    if (!room) throw new NotFoundException("Room not found");
+  async history(
+    slug: string,
+    userId: string,
+    cursor?: string,
+    shareToken?: string,
+  ): Promise<HistoryResponse> {
+    const { room } = await this.access.requireFileAccess(
+      slug,
+      userId,
+      "viewer",
+      shareToken,
+    );
 
     let cursorId: bigint | undefined;
     if (cursor !== undefined) {
@@ -70,17 +112,23 @@ export class RoomsService {
     };
   }
 
-  private toResponse(room: {
-    id: string;
-    slug: string;
-    name: string;
-    createdAt: Date;
-  }): RoomResponse {
+  private toResponse(
+    room: {
+      id: string;
+      slug: string;
+      name: string;
+      createdAt: Date;
+      projectId?: string | null;
+    },
+    access: AccessLevel,
+  ): RoomResponse {
     return {
       id: room.id,
       slug: room.slug,
       name: room.name,
       createdAt: room.createdAt.toISOString(),
+      projectId: room.projectId ?? null,
+      access,
     };
   }
 }

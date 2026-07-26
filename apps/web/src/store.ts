@@ -36,7 +36,7 @@ interface UIState {
   synced: boolean;
   followClientId: number | null;
   physicsOverrides: Record<string, PhysicsOverride>;
-  toast: string | null;
+  toast: Toast | null;
   replayOpen: boolean;
 
   setTool: (t: Tool) => void;
@@ -47,11 +47,24 @@ interface UIState {
   setSynced: (s: boolean) => void;
   setFollow: (clientId: number | null) => void;
   setPhysicsOverrides: (o: Record<string, PhysicsOverride>) => void;
-  showToast: (msg: string) => void;
+  showToast: (msg: string, kind?: ToastKind) => void;
   setReplayOpen: (open: boolean) => void;
 }
 
+/**
+ * Toasts carry a kind so failures don't look identical to confirmations, and an
+ * id so repeating the same message still re-announces it to screen readers.
+ */
+export type ToastKind = "info" | "success" | "error";
+
+export interface Toast {
+  id: number;
+  message: string;
+  kind: ToastKind;
+}
+
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let toastSeq = 0;
 
 export const useStore = create<UIState>((set) => ({
   tool: "select",
@@ -74,10 +87,12 @@ export const useStore = create<UIState>((set) => ({
   setFollow: (followClientId) => set({ followClientId }),
   setPhysicsOverrides: (physicsOverrides) => set({ physicsOverrides }),
   setReplayOpen: (replayOpen) => set({ replayOpen }),
-  showToast: (msg) => {
+  showToast: (message: string, kind: ToastKind = "info") => {
     if (toastTimer) clearTimeout(toastTimer);
-    set({ toast: msg });
-    toastTimer = setTimeout(() => set({ toast: null }), 3500);
+    set({ toast: { id: ++toastSeq, message, kind } });
+    // Errors stay long enough to actually read.
+    const ms = kind === "error" ? 6000 : 3500;
+    toastTimer = setTimeout(() => set({ toast: null }), ms);
   },
 }));
 

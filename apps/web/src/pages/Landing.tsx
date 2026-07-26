@@ -57,7 +57,7 @@ export function Landing() {
         crypto.randomUUID(),
       );
       rememberRoom(room.slug, room.name);
-      navigate(`/r/${room.slug}`);
+      navigate(`/f/${room.slug}`);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -107,7 +107,7 @@ export function Landing() {
               <button
                 key={r.slug}
                 className="recent-row"
-                onClick={() => navigate(`/r/${r.slug}`)}
+                onClick={() => navigate(`/f/${r.slug}`)}
               >
                 <span>{r.name}</span>
                 <span className="muted">

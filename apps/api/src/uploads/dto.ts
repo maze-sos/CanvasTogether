@@ -1,6 +1,7 @@
 import {
   IsIn,
   IsInt,
+  IsOptional,
   IsPositive,
   IsString,
   MaxLength,
@@ -22,6 +23,12 @@ export class PresignDto {
   @IsInt()
   @IsPositive()
   size: number;
+
+  /** Present when the caller reached the file through a share link. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  shareToken?: string;
 }
 
 export class UploadCompleteDto {

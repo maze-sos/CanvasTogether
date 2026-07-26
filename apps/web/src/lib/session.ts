@@ -8,6 +8,20 @@ const KEYS = {
   user: "rcic.user",
 } as const;
 
+type Listener = (user: AuthUser | null) => void;
+const listeners = new Set<Listener>();
+
+/** Subscribe to sign-in/out so the shell can react without polling. */
+export function onSessionChange(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function emit() {
+  const user = getUser();
+  for (const fn of listeners) fn(user);
+}
+
 export function getUser(): AuthUser | null {
   try {
     const raw = localStorage.getItem(KEYS.user);
@@ -15,6 +29,11 @@ export function getUser(): AuthUser | null {
   } catch {
     return null;
   }
+}
+
+export function isRegistered(): boolean {
+  const user = getUser();
+  return Boolean(user && user.isGuest === false);
 }
 
 export function getAccessToken(): string | null {
@@ -25,10 +44,17 @@ function storeAuth(res: AuthResponse) {
   localStorage.setItem(KEYS.access, res.accessToken);
   localStorage.setItem(KEYS.refresh, res.refreshToken);
   localStorage.setItem(KEYS.user, JSON.stringify(res.user));
+  emit();
+}
+
+export function setStoredUser(user: AuthUser) {
+  localStorage.setItem(KEYS.user, JSON.stringify(user));
+  emit();
 }
 
 export function clearSession() {
   for (const k of Object.values(KEYS)) localStorage.removeItem(k);
+  emit();
 }
 
 function decodeExp(token: string): number {
@@ -39,6 +65,35 @@ function decodeExp(token: string): number {
   } catch {
     return 0;
   }
+}
+
+async function readError(res: Response, fallback: string): Promise<string> {
+  const body = (await res.json().catch(() => null)) as {
+    message?: string | string[];
+  } | null;
+  const msg = Array.isArray(body?.message) ? body?.message[0] : body?.message;
+  return msg ?? fallback;
+}
+
+async function postAuth(
+  path: string,
+  body: unknown,
+  fallbackError: string,
+  withBearer = false,
+): Promise<AuthResponse> {
+  const token = withBearer ? getAccessToken() : null;
+  const res = await fetch(`${API}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await readError(res, fallbackError));
+  const auth = (await res.json()) as AuthResponse;
+  storeAuth(auth);
+  return auth;
 }
 
 let refreshing: Promise<boolean> | null = null;
@@ -82,21 +137,51 @@ export async function getFreshAccessToken(): Promise<string | null> {
 }
 
 export async function loginAsGuest(username: string): Promise<AuthUser> {
-  const res = await fetch(`${API}/auth/guest`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username }),
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as {
-      message?: string | string[];
-    } | null;
-    const msg = Array.isArray(body?.message) ? body?.message[0] : body?.message;
-    throw new Error(msg ?? "Could not sign in");
-  }
-  const auth = (await res.json()) as AuthResponse;
-  storeAuth(auth);
+  const auth = await postAuth("/auth/guest", { username }, "Could not sign in");
   return auth.user;
+}
+
+/**
+ * Sends the current access token so the server can upgrade an existing guest
+ * account in place rather than stranding the rooms and uploads it already owns.
+ */
+export async function register(input: {
+  email: string;
+  username: string;
+  password: string;
+}): Promise<AuthUser> {
+  const auth = await postAuth(
+    "/auth/register",
+    input,
+    "Could not create your account",
+    true,
+  );
+  return auth.user;
+}
+
+export async function login(
+  email: string,
+  password: string,
+): Promise<AuthUser> {
+  const auth = await postAuth(
+    "/auth/login",
+    { email, password },
+    "Could not sign in",
+  );
+  return auth.user;
+}
+
+export async function logout(): Promise<void> {
+  const refreshToken = localStorage.getItem(KEYS.refresh);
+  if (refreshToken) {
+    // Revoke server-side too, so a copied token can't outlive the sign-out.
+    await fetch(`${API}/auth/logout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    }).catch(() => undefined);
+  }
+  clearSession();
 }
 
 /** True when we have a user identity that is valid or refreshable. */

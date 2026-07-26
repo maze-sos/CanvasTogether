@@ -21,6 +21,8 @@ export function connectRoom(
   callbacks: {
     onStatus: (status: "connecting" | "connected" | "offline") => void;
     onSynced: () => void;
+    /** Capability token from ?share=, for people who aren't project members. */
+    shareToken?: string;
   },
 ): RoomConnection {
   const doc = new Y.Doc();
@@ -36,7 +38,14 @@ export function connectRoom(
     document: doc,
     // Async token: every (re)connect gets a currently-valid JWT, so long
     // sessions and offline→online transitions never die on an expired token.
-    token: async () => (await getFreshAccessToken()) ?? "",
+    // JSON so a share token can ride along; the server also accepts a bare JWT,
+    // which keeps web and sync deployable independently.
+    token: async () => {
+      const jwt = (await getFreshAccessToken()) ?? "";
+      return callbacks.shareToken
+        ? JSON.stringify({ jwt, share: callbacks.shareToken })
+        : jwt;
+    },
     onStatus: ({ status }) => {
       callbacks.onStatus(status === "connected" ? "connected" : "offline");
     },

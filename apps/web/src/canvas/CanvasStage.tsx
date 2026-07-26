@@ -32,6 +32,8 @@ interface Props {
   onCursorMove: (pos: { x: number; y: number } | null) => void;
   nodeRefs: Map<string, Konva.Node>;
   stageRef: React.RefObject<Konva.Stage>;
+  /** Viewer access: pan, zoom and select, but never mutate. */
+  readOnly?: boolean;
 }
 
 export function CanvasStage({
@@ -42,6 +44,7 @@ export function CanvasStage({
   onCursorMove,
   nodeRefs,
   stageRef,
+  readOnly = false,
 }: Props) {
   const {
     tool,
@@ -214,6 +217,15 @@ export function CanvasStage({
 
     if (tool === "pan" || spaceDown || mouseEvt.button === 1) {
       beginPan(p.x, p.y);
+      return;
+    }
+    // Viewers may look around and select, but no tool that creates or moves
+    // anything is available to them.
+    if (readOnly) {
+      if (isStage) {
+        if (!mouseEvt.shiftKey) setSelection([]);
+        setMarquee({ sx: w.x, sy: w.y, cx: w.x, cy: w.y });
+      }
       return;
     }
     if (tool === "force") {
@@ -551,15 +563,16 @@ export function CanvasStage({
             key={o.id}
             obj={o}
             override={physicsOverrides[o.id]}
-            draggable={tool === "select"}
-            physicsTool={tool === "physics"}
+            draggable={tool === "select" && !readOnly}
+            physicsTool={tool === "physics" && !readOnly}
             editing={editingId === o.id}
             handlers={handlers}
           />
         ))}
         <Transformer
           ref={trRef}
-          rotateEnabled
+          rotateEnabled={!readOnly}
+          resizeEnabled={!readOnly}
           flipEnabled={false}
           anchorSize={9}
           anchorCornerRadius={4}

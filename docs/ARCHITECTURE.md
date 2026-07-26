@@ -43,10 +43,42 @@
 
 ## Authentication
 
-Guest username → 1h access JWT + 30d rotating refresh JWT. REST uses a global guard
-(the verified token is the only identity source). The Hocuspocus provider fetches a
-fresh access token on every (re)connect, so long sessions and offline→online
-transitions never fail on expiry. Room access = possession of the unguessable slug.
+Two ways in, one identity model:
+
+- **Guest**: pick a name → 1h access JWT + 30d refresh JWT. No email, no password.
+- **Account**: email + password (bcryptjs). Registering while holding a guest token
+  **upgrades that row in place**, so rooms, uploads and update-log attribution made as
+  a guest survive; a second account would strand all of it.
+
+REST uses a global guard — the verified token is the only identity source. The
+Hocuspocus provider fetches a fresh access token on every (re)connect, so long
+sessions and offline→online transitions never fail on expiry.
+
+Refresh tokens are one row per issue (`RefreshToken`, storing a hash and a `jti`).
+Spending one revokes it and records its successor, so presenting an already-spent
+token means a copy leaked: the whole family is revoked and both holders must sign in
+again. Logout and password changes revoke server-side, not just in the browser.
+
+## Authorization
+
+`AccessService` (api) and `permissions.ts` (sync) implement the same three rules, so
+the WebSocket cannot end up more permissive than the REST API:
+
+1. **Project membership** — `owner ⊃ editor ⊃ viewer`, resolved from `ProjectMember`.
+2. **Share link** — an unrevoked `ShareLink` token grants exactly its own permission
+   (`view` or `edit`) on exactly its own file. Revoking is immediate.
+3. **Legacy** — a room with no `projectId` predates projects; any signed-in user with
+   the slug may edit it, exactly as before, so old links keep working.
+
+A slug is no longer a capability on its own. Viewers get
+`connection.readOnly = true` in `onAuthenticate`, so hocuspocus drops their sync
+updates server-side — the hidden edit controls in the UI are a courtesy, not the
+enforcement. `apps/web/scripts/permissions-drill.ts` proves this against the running
+stack: it connects a view-link client, writes from it, and asserts nothing reaches the
+other clients.
+
+Projects contain files (`Room` rows — the model keeps its original name because `slug`
+is the Yjs document name, the URL and the upload target; the UI calls them files).
 
 ## Failure modes ("if X is down, Y happens")
 
@@ -96,10 +128,10 @@ persisted afterwards in order.
   (against the bucket, not the client's word) via `POST /uploads/complete`. The worker
   reaps pending rows older than a day, checking the bucket first so a lost confirmation
   promotes the row instead of deleting a live object.
-- Refresh tokens are reissued on `/auth/refresh` but **not revoked** — there
-  is no server-side blacklist, so a previously-issued, unexpired refresh token
-  stays independently valid for its full 30-day life. Acceptable for
-  guest-tier auth; true revocation arrives with real accounts.
+- Refresh tokens rotate with reuse detection and are revocable server-side (see
+  Authentication above). Passwords are bcrypt (cost 11); login compares against a
+  dummy hash for unknown emails so response time doesn't disclose which addresses
+  are registered.
 - Health: `/health/live` (process only), `/health/ready` (503 when Postgres is
   unreachable — Redis and S3 degrade gracefully and do not affect routing), and
   `/health` (component booleans for humans). Both api and sync expose all three.
@@ -116,9 +148,13 @@ persisted afterwards in order.
   documents without touching client object logic.
 - **Yjs**: the object model is plain maps/text; Loro (Rust CRDT, similar API) is the
   documented fallback if the ecosystem ever stalls.
-- **Auth → real accounts**: guard and AuthService stay; only the issue flow changes
-  (add email/OAuth), tokens and WS auth are unchanged. Hardening step: move refresh
-  token to an httpOnly cookie.
+- **Email delivery**: nothing sends mail yet, but `EmailService` is a DI seam with a
+  logging implementation. Adding OTP or password reset means binding a Resend-backed
+  provider in `AuthModule` and writing the endpoints — no changes to existing code.
+- **Auth hardening (not done)**: tokens still live in `localStorage`. Moving the
+  refresh token to an httpOnly cookie is the next step; it is not free, because the
+  WebSocket handshake passes the access token as a string, so that path needs its own
+  answer.
 
 ## Scaling notes & design decisions
 

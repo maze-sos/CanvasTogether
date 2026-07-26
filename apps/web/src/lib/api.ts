@@ -1,10 +1,16 @@
 import type {
+  AuthUser,
+  FileSummary,
   HistoryResponse,
   PresignRequest,
   PresignResponse,
+  ProjectDetail,
+  ProjectSummary,
   RoomResponse,
+  ShareLinkSummary,
+  SharePermission,
 } from "@rcic/shared";
-import { getFreshAccessToken, refreshSession } from "./session";
+import { getFreshAccessToken, refreshSession, setStoredUser } from "./session";
 
 const API = import.meta.env.VITE_API_URL as string;
 
@@ -31,9 +37,22 @@ async function request<T>(
       message?: string | string[];
     } | null;
     const msg = Array.isArray(body?.message) ? body?.message[0] : body?.message;
-    throw new Error(msg ?? `Request failed (${res.status})`);
+    const error = new Error(
+      msg ?? `Request failed (${res.status})`,
+    ) as Error & {
+      status?: number;
+    };
+    error.status = res.status;
+    throw error;
   }
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+function query(params: Record<string, string | undefined>): string {
+  const entries = Object.entries(params).filter(([, v]) => v);
+  if (!entries.length) return "";
+  return `?${entries.map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join("&")}`;
 }
 
 export const api = {
@@ -44,14 +63,110 @@ export const api = {
       headers: { "Idempotency-Key": idempotencyKey },
     }),
 
-  getRoom: (slug: string) => request<RoomResponse>(`/rooms/${slug}`),
+  getRoom: (slug: string, shareToken?: string) =>
+    request<RoomResponse>(`/rooms/${slug}${query({ share: shareToken })}`),
 
-  history: (slug: string, cursor?: string) =>
+  history: (slug: string, cursor?: string, shareToken?: string) =>
     request<HistoryResponse>(
-      `/rooms/${slug}/history${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+      `/rooms/${slug}/history${query({ cursor, share: shareToken })}`,
     ),
 
-  presign: (req: PresignRequest) =>
+  // --- account ------------------------------------------------------------
+  me: () => request<AuthUser>("/auth/me"),
+
+  updateProfile: async (patch: { username?: string; color?: string }) => {
+    const user = await request<AuthUser>("/auth/me", {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+    setStoredUser(user); // keep the cached identity in step with the server
+    return user;
+  },
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>("/auth/me/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
+  // --- projects -----------------------------------------------------------
+  projects: () => request<ProjectSummary[]>("/projects"),
+
+  createProject: (name: string) =>
+    request<ProjectSummary>("/projects", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+
+  project: (id: string) => request<ProjectDetail>(`/projects/${id}`),
+
+  renameProject: (id: string, name: string) =>
+    request<{ id: string; name: string }>(`/projects/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+
+  deleteProject: (id: string) =>
+    request<void>(`/projects/${id}`, { method: "DELETE" }),
+
+  createFile: (projectId: string, name: string) =>
+    request<RoomResponse>(`/projects/${projectId}/files`, {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+
+  addMember: (projectId: string, email: string, role: "editor" | "viewer") =>
+    request<{ userId: string }>(`/projects/${projectId}/members`, {
+      method: "POST",
+      body: JSON.stringify({ email, role }),
+    }),
+
+  updateMember: (
+    projectId: string,
+    userId: string,
+    role: "editor" | "viewer",
+  ) =>
+    request<{ userId: string; role: string }>(
+      `/projects/${projectId}/members/${userId}`,
+      { method: "PATCH", body: JSON.stringify({ role }) },
+    ),
+
+  removeMember: (projectId: string, userId: string) =>
+    request<void>(`/projects/${projectId}/members/${userId}`, {
+      method: "DELETE",
+    }),
+
+  // --- files --------------------------------------------------------------
+  legacyFiles: () => request<FileSummary[]>("/files/legacy"),
+
+  renameFile: (fileId: string, name: string) =>
+    request<{ id: string; slug: string; name: string }>(`/files/${fileId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+
+  deleteFile: (fileId: string) =>
+    request<void>(`/files/${fileId}`, { method: "DELETE" }),
+
+  adoptFile: (fileId: string, projectId: string) =>
+    request<RoomResponse>(`/files/${fileId}/adopt`, {
+      method: "POST",
+      body: JSON.stringify({ projectId }),
+    }),
+
+  shareLinks: (fileId: string) =>
+    request<ShareLinkSummary[]>(`/files/${fileId}/share-links`),
+
+  createShareLink: (fileId: string, permission: SharePermission) =>
+    request<ShareLinkSummary>(`/files/${fileId}/share-links`, {
+      method: "POST",
+      body: JSON.stringify({ permission }),
+    }),
+
+  revokeShareLink: (linkId: string) =>
+    request<void>(`/files/share-links/${linkId}`, { method: "DELETE" }),
+
+  presign: (req: PresignRequest & { shareToken?: string }) =>
     request<PresignResponse>("/uploads/presign", {
       method: "POST",
       body: JSON.stringify(req),

@@ -40,6 +40,7 @@ async function confirmUpload(key: string): Promise<void> {
 export async function uploadImageFile(
   file: File,
   roomSlug: string,
+  shareToken?: string,
 ): Promise<{ url: string; w: number; h: number }> {
   const { blob, mime, w, h } = await downscaleImage(file);
   const presign = await api.presign({
@@ -47,6 +48,7 @@ export async function uploadImageFile(
     kind: "image",
     mime,
     size: blob.size,
+    shareToken,
   });
   await uploadBlob(presign.uploadUrl, blob, mime);
   await confirmUpload(presign.key);
@@ -56,6 +58,7 @@ export async function uploadImageFile(
 export async function uploadAudioBlob(
   blob: Blob,
   roomSlug: string,
+  shareToken?: string,
 ): Promise<string> {
   const mime = blob.type.split(";")[0] || "audio/webm";
   const presign = await api.presign({
@@ -63,6 +66,7 @@ export async function uploadAudioBlob(
     kind: "audio",
     mime,
     size: blob.size,
+    shareToken,
   });
   await uploadBlob(presign.uploadUrl, blob, mime);
   await confirmUpload(presign.key);

@@ -8,34 +8,122 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  username  String
-  color     String
-  isGuest   Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id String @id @default(cuid())
+  // Display name. Deliberately NOT unique — guests pick anything, and two
+  // people called "Sam" is not an error. Identity for login is the email.
+  username String
+  // Both null for guests. A guest who registers is upgraded in place, so their
+  // rooms, assets and update-log attribution survive the transition.
+  email        String? @unique
+  passwordHash String?
+  color        String
+  isGuest      Boolean  @default(true)
+  createdAt    DateTime @default(now())
 
-  rooms   Room[]
-  assets  Asset[]
-  updates UpdateLog[]
+  rooms         Room[]
+  assets        Asset[]
+  updates       UpdateLog[]
+  ownedProjects Project[]       @relation("ProjectOwner")
+  memberships   ProjectMember[]
+  refreshTokens RefreshToken[]
+  shareLinks    ShareLink[]
 }
 
+// A container for design files. Owner is denormalised onto the project *and*
+// present as a ProjectMember row with role "owner", so permission checks are a
+// single membership lookup rather than a lookup plus a special case.
+model Project {
+  id        String   @id @default(cuid())
+  name      String
+  ownerId   String
+  owner     User     @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members ProjectMember[]
+  files   Room[]
+
+  @@index([ownerId])
+}
+
+model ProjectMember {
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String // owner | editor | viewer
+  createdAt DateTime @default(now())
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+/// A design file: the thing with a canvas. Still called Room because `slug` is
+/// the Yjs document name on the sync server and the /r/:slug URL, so renaming
+/// the model would churn every app for no behavioural gain. The UI says "file".
+///
+/// `projectId` is nullable: rooms created before projects existed keep working
+/// and show up as "legacy canvases" the creator can adopt into a project.
 model Room {
   id          String   @id @default(cuid())
   slug        String   @unique
   name        String
   createdById String
   createdBy   User     @relation(fields: [createdById], references: [id])
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
 
   snapshot   DocSnapshot?
   updates    UpdateLog[]
   assets     Asset[]
   compaction CompactionState?
+  shareLinks ShareLink[]
 
   // Postgres does not index foreign keys automatically and Prisma does not add
   // them: without this, "rooms I created" is a sequential scan and so is the
   // cascade check when a user row is touched.
   @@index([createdById])
+  @@index([projectId])
+}
+
+/// Capability link for people who are not project members. The slug alone is no
+/// longer access — a non-member needs a live link, and the link carries its own
+/// permission so "anyone with the link can look" and "anyone with the link can
+/// edit" are different grants that can be revoked independently.
+model ShareLink {
+  id          String    @id @default(cuid())
+  token       String    @unique
+  roomId      String
+  room        Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  permission  String // view | edit
+  createdById String
+  createdBy   User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([roomId])
+  @@index([createdById])
+}
+
+/// One row per issued refresh token, so tokens can actually be revoked.
+/// `id` is the token's `jti`; only a hash of the token is stored. Rotation marks
+/// the old row revoked and points `replacedById` at its successor, which is what
+/// makes reuse detectable: presenting an already-rotated token means it leaked,
+/// and the whole family is revoked.
+model RefreshToken {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // Latest merged Yjs state per room — written by @hocuspocus/extension-database

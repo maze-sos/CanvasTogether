@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import type { RoomResponse } from "@rcic/shared";
 import { getUser } from "../lib/session";
 import { useStore } from "../store";
 import type { PeerState } from "../yjs/hooks";
 import type { CanvasObj } from "../yjs/objects";
 import type { RoomConnection } from "../yjs/room";
 import { exportJSON, exportPNG, exportSVG } from "../export/exporters";
+import { BrandMark } from "./BrandMark";
 import {
   IconClock,
   IconExport,
+  IconEye,
   IconImage,
   IconRedo,
   IconShare,
@@ -16,10 +20,11 @@ import {
 } from "./icons";
 
 interface Props {
-  roomName: string;
+  room: RoomResponse;
   peers: PeerState[];
   conn: RoomConnection;
   objects: CanvasObj[];
+  mayEdit: boolean;
 }
 
 function StatusPill() {
@@ -37,7 +42,7 @@ function StatusPill() {
   return <span className={`status-pill ${cls}`}>{label}</span>;
 }
 
-export function TopBar({ roomName, peers, conn, objects }: Props) {
+export function TopBar({ room, peers, conn, objects, mayEdit }: Props) {
   const { followClientId, setFollow, setReplayOpen, showToast } = useStore();
   const [exportOpen, setExportOpen] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
@@ -56,7 +61,7 @@ export function TopBar({ roomName, peers, conn, objects }: Props) {
   const share = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      showToast("Room link copied — share it to invite people");
+      showToast("Canvas link copied — share it to invite people", "success");
     } catch {
       showToast(window.location.href);
     }
@@ -65,23 +70,34 @@ export function TopBar({ roomName, peers, conn, objects }: Props) {
   const runExport = async (kind: "png" | "svg" | "json") => {
     setExportOpen(false);
     try {
-      if (kind === "json") exportJSON(objects, roomName);
-      else if (kind === "svg") await exportSVG(objects, roomName);
-      else await exportPNG(objects, roomName);
-      showToast(`${kind.toUpperCase()} exported`);
+      if (kind === "json") exportJSON(objects, room.name);
+      else if (kind === "svg") await exportSVG(objects, room.name);
+      else await exportPNG(objects, room.name);
+      showToast(`${kind.toUpperCase()} exported`, "success");
     } catch (err) {
-      showToast(`Export failed: ${(err as Error).message}`);
+      showToast(`Export failed: ${(err as Error).message}`, "error");
     }
   };
 
   return (
     <div className="topbar">
       <div className="topbar-left">
-        <a className="brand" href="/" aria-label="Home">
-          🎨
-        </a>
-        <span className="room-name">{roomName}</span>
+        <Link className="brand" to="/" aria-label="CanvasTogether home">
+          <BrandMark size={26} />
+        </Link>
+        {room.projectId && room.projectName && (
+          <Link className="topbar-project" to={`/p/${room.projectId}`}>
+            {room.projectName}
+            <span aria-hidden> / </span>
+          </Link>
+        )}
+        <span className="room-name">{room.name}</span>
         <StatusPill />
+        {!mayEdit && (
+          <span className="status-pill view" title="You have view-only access">
+            <IconEye size={13} /> View only
+          </span>
+        )}
       </div>
       <div className="topbar-right">
         <div className="avatars">
@@ -101,6 +117,7 @@ export function TopBar({ roomName, peers, conn, objects }: Props) {
                 key={p.clientId}
                 className={`avatar ${followClientId === p.clientId ? "following" : ""}`}
                 style={{ background: p.user!.color }}
+                aria-pressed={followClientId === p.clientId}
                 title={
                   followClientId === p.clientId
                     ? `Stop following ${p.user!.name}`
@@ -114,24 +131,28 @@ export function TopBar({ roomName, peers, conn, objects }: Props) {
               </button>
             ))}
         </div>
-        <button
-          className="btn icon-only"
-          onClick={() => conn.undo.undo()}
-          data-tip-down=""
-          data-tip="Undo (Ctrl+Z)"
-          aria-label="Undo"
-        >
-          <IconUndo size={17} />
-        </button>
-        <button
-          className="btn icon-only"
-          onClick={() => conn.undo.redo()}
-          data-tip-down=""
-          data-tip="Redo (Ctrl+Y)"
-          aria-label="Redo"
-        >
-          <IconRedo size={17} />
-        </button>
+        {mayEdit && (
+          <>
+            <button
+              className="btn icon-only"
+              onClick={() => conn.undo.undo()}
+              data-tip-down=""
+              data-tip="Undo (Ctrl+Z)"
+              aria-label="Undo"
+            >
+              <IconUndo size={17} />
+            </button>
+            <button
+              className="btn icon-only"
+              onClick={() => conn.undo.redo()}
+              data-tip-down=""
+              data-tip="Redo (Ctrl+Y)"
+              aria-label="Redo"
+            >
+              <IconRedo size={17} />
+            </button>
+          </>
+        )}
         <button
           className="btn icon-only"
           onClick={() => setReplayOpen(true)}
@@ -146,18 +167,19 @@ export function TopBar({ roomName, peers, conn, objects }: Props) {
             className="btn"
             onClick={() => setExportOpen((o) => !o)}
             aria-expanded={exportOpen}
+            aria-haspopup="menu"
           >
             <IconExport size={16} /> Export
           </button>
           {exportOpen && (
             <div className="export-menu" role="menu">
-              <button onClick={() => void runExport("png")}>
+              <button role="menuitem" onClick={() => void runExport("png")}>
                 <IconImage size={15} /> Image <span className="ext">PNG</span>
               </button>
-              <button onClick={() => void runExport("svg")}>
+              <button role="menuitem" onClick={() => void runExport("svg")}>
                 <IconText size={15} /> Vector <span className="ext">SVG</span>
               </button>
-              <button onClick={() => void runExport("json")}>
+              <button role="menuitem" onClick={() => void runExport("json")}>
                 <IconExport size={15} /> Data <span className="ext">JSON</span>
               </button>
             </div>

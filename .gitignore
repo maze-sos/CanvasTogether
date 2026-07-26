@@ -13,5 +13,5 @@ coverage/
 .vscode/*
 !.vscode/extensions.json
 docker-data/
-task.txt
-plan.txt*.zip
+docs/task.txt
+docs/plan.txt

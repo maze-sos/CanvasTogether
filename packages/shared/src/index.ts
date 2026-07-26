@@ -55,6 +55,16 @@ export const USER_COLORS = [
   "#ec4899",
 ] as const;
 
+export const emailSchema = z.string().trim().toLowerCase().email().max(200);
+
+// Long enough to matter, short enough that bcrypt sees the whole thing (bcrypt
+// silently truncates at 72 bytes, so refusing longer input is more honest than
+// accepting a password whose tail is ignored).
+export const passwordSchema = z
+  .string()
+  .min(8, "Use at least 8 characters")
+  .max(72, "Use at most 72 characters");
+
 export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
@@ -64,10 +74,75 @@ export interface AuthUser {
   id: string;
   username: string;
   color: string;
+  email?: string | null;
+  isGuest?: boolean;
 }
 
 export interface AuthResponse extends AuthTokens {
   user: AuthUser;
+}
+
+// ---------------------------------------------------------------------------
+// Projects, files and access control
+// ---------------------------------------------------------------------------
+
+/** Ordered weakest → strongest; `roleAtLeast` relies on the order. */
+export const PROJECT_ROLES = ["viewer", "editor", "owner"] as const;
+export type ProjectRole = (typeof PROJECT_ROLES)[number];
+
+export type SharePermission = "view" | "edit";
+
+/** What the caller may do with a file: a role, a link grant, or nothing. */
+export type AccessLevel = ProjectRole | "none";
+
+export function roleAtLeast(role: ProjectRole, minimum: ProjectRole): boolean {
+  return PROJECT_ROLES.indexOf(role) >= PROJECT_ROLES.indexOf(minimum);
+}
+
+export function canEdit(access: AccessLevel): boolean {
+  return access !== "none" && roleAtLeast(access, "editor");
+}
+
+export const projectNameSchema = z.string().trim().min(1).max(60);
+export const fileNameSchema = z.string().trim().min(1).max(60);
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  role: ProjectRole;
+  fileCount: number;
+  memberCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectMemberSummary {
+  userId: string;
+  username: string;
+  email: string | null;
+  color: string;
+  role: ProjectRole;
+}
+
+export interface FileSummary {
+  id: string;
+  slug: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  members: ProjectMemberSummary[];
+  files: FileSummary[];
+}
+
+export interface ShareLinkSummary {
+  id: string;
+  token: string;
+  permission: SharePermission;
+  createdAt: string;
+  revokedAt: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -80,6 +155,10 @@ export interface RoomResponse {
   slug: string;
   name: string;
   createdAt: string;
+  projectId?: string | null;
+  projectName?: string | null;
+  /** What the caller may do here, resolved from membership or a share link. */
+  access?: AccessLevel;
 }
 
 export interface HistoryEntry {
