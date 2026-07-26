@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import type { AuthUser } from "@rcic/shared";
 import { USER_COLORS } from "@rcic/shared";
 import { AppShell } from "../components/AppShell";
+import { PasswordField } from "../components/PasswordField";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { IconCheck } from "../components/icons";
 import { api } from "../lib/api";
 import { getUser, logout } from "../lib/session";
@@ -148,27 +150,22 @@ export function Settings() {
             Changing it signs out every other device on this account.
           </p>
           <form onSubmit={(e) => void savePassword(e)}>
-            <label className="field">
-              <span>Current password</span>
-              <input
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                required
-              />
-            </label>
-            <label className="field">
-              <span>New password</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                minLength={8}
-                required
-              />
-            </label>
+            <PasswordField
+              label="Current password"
+              value={currentPassword}
+              onChange={setCurrentPassword}
+              autoComplete="current-password"
+              required
+            />
+            <PasswordField
+              label="New password"
+              value={newPassword}
+              onChange={setNewPassword}
+              autoComplete="new-password"
+              minLength={8}
+              required
+              hint="8 characters or more."
+            />
 
             {pwError && (
               <p className="form-error" role="alert">
@@ -184,6 +181,15 @@ export function Settings() {
               {savingPw ? "Changing…" : "Change password"}
             </button>
           </form>
+        </section>
+
+        <section className="settings-card">
+          <h2>Appearance</h2>
+          <p className="muted">
+            Applies to the site and your dashboard. The canvas stays dark so
+            your work is the brightest thing on screen.
+          </p>
+          <ThemeToggle />
         </section>
 
         <section className="settings-card">

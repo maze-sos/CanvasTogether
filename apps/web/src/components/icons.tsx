@@ -327,6 +327,26 @@ export const IconCrop = (p: IconProps) => (
   </Svg>
 );
 
+export const IconSun = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="4.2" />
+    <path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6" />
+  </Svg>
+);
+
+export const IconMoon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M20.5 14.3A8.6 8.6 0 0 1 9.7 3.5a8.6 8.6 0 1 0 10.8 10.8Z" />
+  </Svg>
+);
+
+export const IconSystem = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2.5" y="4" width="19" height="13" rx="2" />
+    <path d="M8.5 20.5h7M12 17v3.5" />
+  </Svg>
+);
+
 export const IconRotateHandle = (p: IconProps) => (
   <Svg {...p}>
     <path d="M20 12a8 8 0 1 1-2.6-5.9" />

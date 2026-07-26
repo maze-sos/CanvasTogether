@@ -25,6 +25,7 @@ import { ZoomControls } from "../components/ZoomControls";
 import { api } from "../lib/api";
 import { uploadImageFile } from "../lib/media";
 import { getUser, hasSession } from "../lib/session";
+import { lockTheme } from "../lib/theme";
 import { PhysicsController } from "../physics/engine";
 import { toWorld, useStore, visibleWorldBounds } from "../store";
 import { useAwarenessField, useObjects, usePeers } from "../yjs/hooks";
@@ -77,6 +78,18 @@ export function Room() {
   // before the room lookup resolves, and flipping controls off then on again is
   // worse than the brief optimism. The server is the actual gate.
   const mayEdit = room ? canEdit(room.access ?? "editor") : true;
+
+  // The workspace owns the whole viewport and always runs dark: the canvas is
+  // fixed-position, so the page behind it must not scroll, and light chrome
+  // around a light board erases the boundary between the two.
+  useEffect(() => {
+    document.body.dataset.locked = "true";
+    const unlockTheme = lockTheme("dark");
+    return () => {
+      delete document.body.dataset.locked;
+      unlockTheme();
+    };
+  }, []);
 
   // --- session gate ------------------------------------------------------
   useEffect(() => {

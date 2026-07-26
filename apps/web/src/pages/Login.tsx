@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { BrandMark } from "../components/BrandMark";
+import { PasswordField } from "../components/PasswordField";
 import { login } from "../lib/session";
 
 export function Login() {
@@ -31,7 +32,7 @@ export function Login() {
   return (
     <div className="auth-screen">
       <form className="auth-card" onSubmit={(e) => void submit(e)}>
-        <BrandMark size={44} />
+        <BrandMark size={34} />
         <h1>Welcome back</h1>
         <p className="muted">Sign in to reach your projects and files.</p>
 
@@ -47,17 +48,14 @@ export function Login() {
           />
         </label>
 
-        <label className="field">
-          <span>Password</span>
-          <input
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Your password"
-          />
-        </label>
+        <PasswordField
+          label="Password"
+          value={password}
+          onChange={setPassword}
+          autoComplete="current-password"
+          required
+          placeholder="Your password"
+        />
 
         {error && (
           <p className="form-error" role="alert">

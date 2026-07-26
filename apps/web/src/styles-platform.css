@@ -13,21 +13,50 @@
   border: 0;
 }
 
-/* --- brand mark ------------------------------------------------------- */
+/* --- brand mark -------------------------------------------------------
+   The logo files are square with the lockup floating in the middle and a lot
+   of empty margin, so both variants are shown through a clipping window sized
+   to the artwork rather than to the file — otherwise a 30px-tall render is
+   mostly padding and the two-line wordmark is unreadable.
+
+   Measured from the source PNGs (both variants are identical in geometry):
+   the lockup occupies x 2.30%–97.25% and y 24.65%–73.55%, so it is 94.95% wide
+   by 48.90% tall with an aspect of 1.942. Scaling the square to 1.96x the box
+   height makes that band fill the box with ~2% breathing room, and the offsets
+   below bring it into view. */
 .brandmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
+  --bm-size: 32px;
+  display: block;
+  position: relative;
+  overflow: hidden;
+  border-radius: 7px;
+  flex: none;
 }
 .brandmark-img {
-  border-radius: 9px;
-  object-fit: contain;
   display: block;
+  max-width: none;
 }
-.brandmark-name {
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-size: 15px;
+
+.brandmark-lockup {
+  height: var(--bm-size);
+  width: calc(var(--bm-size) * 1.9);
+}
+.brandmark-lockup .brandmark-img {
+  position: absolute;
+  height: calc(var(--bm-size) * 1.96);
+  width: calc(var(--bm-size) * 1.96);
+  top: calc(var(--bm-size) * -0.462);
+  left: calc(var(--bm-size) * -0.024);
+}
+
+.brandmark-icon {
+  height: var(--bm-size);
+  width: var(--bm-size);
+}
+.brandmark-icon .brandmark-img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
 }
 
 /* --- app shell -------------------------------------------------------- */
@@ -36,16 +65,8 @@
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(
-      1100px 520px at 15% -10%,
-      rgba(109, 141, 250, 0.11),
-      transparent 60%
-    ),
-    radial-gradient(
-      900px 480px at 90% 0%,
-      rgba(139, 92, 246, 0.09),
-      transparent 55%
-    );
+    radial-gradient(1100px 520px at 15% -10%, var(--glow-1), transparent 60%),
+    radial-gradient(900px 480px at 90% 0%, var(--glow-2), transparent 55%);
 }
 
 .app-bar {
@@ -58,7 +79,7 @@
   gap: 16px;
   padding: 0 22px;
   height: 58px;
-  background: rgba(11, 13, 19, 0.82);
+  background: var(--scrim);
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
   border-bottom: 1px solid var(--border);
@@ -385,10 +406,13 @@
   font-size: 12.5px;
   white-space: nowrap;
 }
+/* Row actions stay visible rather than appearing on hover: hover-reveal hides
+   them entirely on touch devices and makes them undiscoverable everywhere
+   else. They are dimmed instead, and come up to full strength on interaction. */
 .file-row-actions {
   display: flex;
   gap: 4px;
-  opacity: 0;
+  opacity: 0.55;
   transition: opacity 0.14s var(--ease);
 }
 .file-row:hover .file-row-actions,
@@ -419,7 +443,7 @@
   padding: 56px 24px;
   border-radius: var(--radius-m);
   border: 1px dashed var(--border-strong);
-  background: rgba(20, 24, 34, 0.4);
+  background: var(--panel-ghost);
   color: var(--muted);
   text-align: center;
 }
@@ -440,16 +464,8 @@
   place-items: center;
   padding: 40px 20px;
   background:
-    radial-gradient(
-      900px 480px at 50% -8%,
-      rgba(109, 141, 250, 0.14),
-      transparent 62%
-    ),
-    radial-gradient(
-      700px 400px at 80% 100%,
-      rgba(139, 92, 246, 0.1),
-      transparent 60%
-    );
+    radial-gradient(900px 480px at 50% -8%, var(--glow-1), transparent 62%),
+    radial-gradient(700px 400px at 80% 100%, var(--glow-2), transparent 60%);
 }
 .auth-card {
   width: min(94vw, 404px);
@@ -533,16 +549,16 @@
   color: var(--danger);
   padding: 9px 12px;
   border-radius: var(--radius-s);
-  background: rgba(248, 113, 113, 0.1);
-  border: 1px solid rgba(248, 113, 113, 0.24);
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
 }
 .form-ok {
   font-size: 13px;
   color: var(--ok);
   padding: 9px 12px;
   border-radius: var(--radius-s);
-  background: rgba(52, 211, 153, 0.1);
-  border: 1px solid rgba(52, 211, 153, 0.24);
+  background: var(--ok-soft);
+  border: 1px solid var(--ok-border);
 }
 .hint {
   font-size: 12.5px;
@@ -581,10 +597,15 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+/* The tick sits on ten different hues, so it can't pick one contrasting
+   colour — white plus a shadow reads on all of them. */
 .settings-card .swatch {
   display: grid;
   place-items: center;
-  color: #0b0d13;
+  color: #fff;
+}
+.settings-card .swatch svg {
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55));
 }
 
 /* --- modal structure -------------------------------------------------- */
@@ -780,4 +801,140 @@
   .topbar-project {
     display: none;
   }
+}
+
+/* --- password field ----------------------------------------------------
+   The reveal toggle sits inside the input's box so it reads as part of the
+   control rather than a stray button beside it. */
+.password-wrap {
+  position: relative;
+  display: flex;
+}
+.password-wrap input {
+  flex: 1;
+  padding-right: 42px;
+}
+.password-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-s);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color 0.13s var(--ease),
+    background 0.13s var(--ease);
+}
+.password-toggle:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+.field-hint {
+  font-size: 12px;
+  color: var(--faint);
+}
+.field > label {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* --- confirm dialog ---------------------------------------------------- */
+.confirm-body {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.confirm-body b {
+  color: var(--text);
+}
+
+/* --- theme toggle ------------------------------------------------------ */
+.theme-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+}
+.theme-toggle button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.14s var(--ease),
+    color 0.14s var(--ease);
+}
+.theme-toggle.compact button {
+  padding: 6px 9px;
+}
+.theme-toggle button:hover {
+  color: var(--text);
+}
+.theme-toggle button.active {
+  background: var(--panel-solid);
+  color: var(--text);
+  box-shadow: var(--shadow-s);
+}
+
+/* --- light-theme corrections -------------------------------------------
+   A handful of surfaces were drawn assuming a dark backdrop. Rather than
+   re-specifying each component, correct just the pieces whose contrast flips. */
+:root[data-theme="light"] .role-owner {
+  background: rgba(124, 58, 237, 0.1);
+  color: #6d28d9;
+  border-color: rgba(124, 58, 237, 0.25);
+}
+:root[data-theme="light"] .role-editor,
+:root[data-theme="light"] .perm-edit {
+  background: rgba(4, 120, 87, 0.1);
+  color: #047857;
+  border-color: rgba(4, 120, 87, 0.24);
+}
+:root[data-theme="light"] .role-viewer,
+:root[data-theme="light"] .perm-view {
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--muted);
+}
+:root[data-theme="light"] .auth-note {
+  color: #33409c;
+}
+:root[data-theme="light"] .toast {
+  background: #101423;
+  color: #f1f4fa;
+  border-color: rgba(15, 23, 42, 0.4);
+}
+:root[data-theme="light"] .toast-success {
+  color: #d1fae5;
+}
+:root[data-theme="light"] .toast-error {
+  color: #fee2e2;
+}
+:root[data-theme="light"] .status-pill.view {
+  color: #6d28d9;
+  background: rgba(124, 58, 237, 0.1);
+  border-color: rgba(124, 58, 237, 0.26);
+}
+:root[data-theme="light"] .modal-backdrop {
+  background: rgba(15, 23, 42, 0.42);
+}
+/* The avatar initials are white; keep the tile dark enough to carry them. */
+:root[data-theme="light"] .avatar {
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12);
 }

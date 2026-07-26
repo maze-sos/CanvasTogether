@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ShareLinkSummary, SharePermission } from "@rcic/shared";
 import { api } from "../lib/api";
 import { Modal } from "./Modal";
-import { IconLink, IconTrash } from "./icons";
+import { IconCheck, IconLink, IconTrash } from "./icons";
 
 interface Props {
   file: { id: string; name: string; slug: string };
@@ -52,7 +52,14 @@ export function ShareDialog({ file, onClose }: Props) {
       setCopied(link.id);
       window.setTimeout(() => setCopied(null), 2000);
     } catch {
-      window.prompt("Copy this link", url);
+      // Clipboard access can be denied (insecure origin, permissions). Select
+      // the field so Ctrl+C works, rather than throwing up a window.prompt.
+      setError(
+        "Couldn't copy automatically — the link is selected, press Ctrl+C",
+      );
+      document
+        .querySelector<HTMLInputElement>(`#share-url-${link.id}`)
+        ?.select();
     }
   };
 
@@ -104,13 +111,15 @@ export function ShareDialog({ file, onClose }: Props) {
                 {l.permission === "edit" ? "Can edit" : "View only"}
               </span>
               <input
+                id={`share-url-${l.id}`}
                 className="share-url"
                 readOnly
                 value={linkUrl(file.slug, l.token)}
                 onFocus={(e) => e.currentTarget.select()}
-                aria-label="Share link"
+                aria-label={`Share link (${l.permission === "edit" ? "can edit" : "view only"})`}
               />
               <button className="btn" onClick={() => void copy(l)}>
+                {copied === l.id ? <IconCheck size={15} /> : null}
                 {copied === l.id ? "Copied" : "Copy"}
               </button>
               <button

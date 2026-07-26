@@ -4,6 +4,10 @@
   margin: 0;
 }
 
+/* Dark is the default and the only theme the canvas workspace uses — on an
+   infinite canvas the artwork should be the brightest thing on screen. The
+   site, auth and dashboard surfaces also support light; see the override
+   below and src/lib/theme.ts for how a theme is chosen. */
 :root {
   --bg: #0b0d13;
   --bg-raised: #10131b;
@@ -11,6 +15,9 @@
   --panel-solid: #141822;
   --panel-2: #1d2331;
   --panel-3: #262e40;
+  /* Translucent app-bar/nav backdrop; tracks --bg per theme. */
+  --scrim: rgba(11, 13, 19, 0.8);
+  --panel-ghost: rgba(20, 24, 34, 0.5);
   --border: rgba(148, 163, 184, 0.14);
   --border-strong: rgba(148, 163, 184, 0.28);
   --text: #e8ebf1;
@@ -20,9 +27,16 @@
   --accent-2: #8b5cf6;
   --accent-soft: rgba(109, 141, 250, 0.16);
   --gradient: linear-gradient(135deg, #6d8dfa 0%, #8b5cf6 100%);
+  --glow-1: rgba(109, 141, 250, 0.16);
+  --glow-2: rgba(139, 92, 246, 0.13);
+  --dot: rgba(148, 163, 184, 0.28);
   --ok: #34d399;
   --warn: #fbbf24;
   --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --danger-border: rgba(248, 113, 113, 0.32);
+  --ok-soft: rgba(52, 211, 153, 0.12);
+  --ok-border: rgba(52, 211, 153, 0.28);
   --radius-s: 8px;
   --radius-m: 12px;
   --radius-l: 18px;
@@ -33,18 +47,64 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --font:
     "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+
+/* Light theme. Accents are darkened from their dark-theme values because the
+   same blue that reads well on near-black fails contrast on white. */
+:root[data-theme="light"] {
+  --bg: #f6f7fb;
+  --bg-raised: #ffffff;
+  --panel: rgba(255, 255, 255, 0.86);
+  --panel-solid: #ffffff;
+  --panel-2: #eef1f7;
+  --panel-3: #e2e7f0;
+  --scrim: rgba(246, 247, 251, 0.85);
+  --panel-ghost: rgba(255, 255, 255, 0.62);
+  --border: rgba(15, 23, 42, 0.1);
+  --border-strong: rgba(15, 23, 42, 0.2);
+  --text: #0f1320;
+  --muted: #5a6376;
+  --faint: #8891a4;
+  --accent: #4a63e7;
+  --accent-2: #7c3aed;
+  --accent-soft: rgba(74, 99, 231, 0.11);
+  --gradient: linear-gradient(135deg, #4a63e7 0%, #7c3aed 100%);
+  --glow-1: rgba(74, 99, 231, 0.12);
+  --glow-2: rgba(124, 58, 237, 0.1);
+  --dot: rgba(15, 23, 42, 0.16);
+  --ok: #047857;
+  --warn: #b45309;
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.08);
+  --danger-border: rgba(220, 38, 38, 0.28);
+  --ok-soft: rgba(4, 120, 87, 0.09);
+  --ok-border: rgba(4, 120, 87, 0.26);
+  --shadow-s: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --shadow-m: 0 8px 24px rgba(15, 23, 42, 0.1);
+  --shadow-l: 0 20px 50px rgba(15, 23, 42, 0.14);
+  color-scheme: light;
 }
 
 html,
 body,
 #root {
-  height: 100%;
-  overflow: hidden;
+  min-height: 100%;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* Only the canvas locks the page. This used to be a global `overflow: hidden`
+   so the workspace could be full-bleed, which silently made every other page
+   — landing, tutorials, dashboard, settings — unscrollable below the fold.
+   The Room component sets this attribute while it is mounted. */
+body[data-locked="true"],
+body[data-locked="true"] #root {
+  height: 100%;
+  overflow: hidden;
 }
 
 button {
@@ -246,6 +306,7 @@ button.avatar:hover {
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   background: var(--panel-2);
   color: var(--text);
@@ -254,6 +315,10 @@ button.avatar:hover {
   padding: 7px 12px;
   font-size: 13px;
   font-weight: 500;
+  /* Buttons are often anchors (router links); without this they inherit the
+     global link underline and stop looking like buttons. */
+  text-decoration: none;
+  white-space: nowrap;
   transition:
     background 0.13s var(--ease),
     border-color 0.13s var(--ease),
@@ -791,167 +856,12 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: var(--shadow-m);
 }
 
-/* ============================================================ landing */
-.landing {
-  height: 100vh;
-  overflow: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background:
-    radial-gradient(
-      700px 460px at 18% 8%,
-      rgba(109, 141, 250, 0.13),
-      transparent 70%
-    ),
-    radial-gradient(
-      560px 400px at 85% 85%,
-      rgba(139, 92, 246, 0.11),
-      transparent 70%
-    ),
-    var(--bg);
-  padding: 24px;
-  position: relative;
-}
-.landing::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(
-    rgba(148, 163, 184, 0.09) 1px,
-    transparent 1px
-  );
-  background-size: 26px 26px;
-  mask-image: radial-gradient(
-    ellipse 90% 80% at 50% 40%,
-    #000 30%,
-    transparent 75%
-  );
-  pointer-events: none;
-}
-
-.landing-card {
-  width: min(94vw, 560px);
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  position: relative;
-  animation: rise 0.5s var(--ease);
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    translate: 0 14px;
-  }
-}
-
-.landing-logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 15px;
-  background: var(--gradient);
-  font-size: 26px;
-  box-shadow: 0 10px 30px rgba(109, 141, 250, 0.4);
-}
-
-.landing-card h1 {
-  font-size: clamp(30px, 5.5vw, 42px);
-  letter-spacing: -0.03em;
-  line-height: 1.08;
-}
-.landing-card h1 .grad {
+/* Gradient-filled headline word, used by the public pages. */
+.grad {
   background: var(--gradient);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-}
-.tagline {
-  color: var(--muted);
-  font-size: 16px;
-  line-height: 1.55;
-  max-width: 46ch;
-}
-
-.landing-form {
-  display: flex;
-  gap: 10px;
-}
-.landing-form input {
-  flex: 1;
-  background: var(--panel-solid);
-  border: 1px solid var(--border);
-  color: var(--text);
-  padding: 13px 15px;
-  border-radius: var(--radius-m);
-  font-size: 15px;
-  transition:
-    border-color 0.13s var(--ease),
-    box-shadow 0.13s var(--ease);
-}
-.landing-form input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.feature-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  background: rgba(20, 24, 34, 0.6);
-  padding: 6px 12px;
-  border-radius: 999px;
-}
-
-.recent {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-.recent h3 {
-  font-size: 11px;
-  color: var(--faint);
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  margin-bottom: 2px;
-}
-.recent-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: rgba(20, 24, 34, 0.6);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius-m);
-  padding: 11px 15px;
-  font-size: 14px;
-  font-weight: 500;
-  transition:
-    background 0.13s var(--ease),
-    border-color 0.13s var(--ease),
-    transform 0.13s var(--ease);
-}
-.recent-row:hover {
-  background: var(--panel-2);
-  border-color: var(--border-strong);
-  transform: translateX(3px);
-}
-
-.footnote {
-  color: var(--faint);
-  font-size: 12px;
 }
 
 /* ============================================================ responsive */
@@ -986,8 +896,5 @@ input[type="range"]::-moz-range-thumb {
   }
   .room-name {
     max-width: 20vw;
-  }
-  .landing-form {
-    flex-direction: column;
   }
 }

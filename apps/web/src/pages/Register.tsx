@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { BrandMark } from "../components/BrandMark";
+import { PasswordField } from "../components/PasswordField";
 import { getUser, register } from "../lib/session";
 
 export function Register() {
@@ -34,7 +35,7 @@ export function Register() {
   return (
     <div className="auth-screen">
       <form className="auth-card" onSubmit={(e) => void submit(e)}>
-        <BrandMark size={44} />
+        <BrandMark size={34} />
         <h1>Create your account</h1>
         <p className="muted">
           Projects, files and shared canvases — free while it&apos;s in the
@@ -74,18 +75,16 @@ export function Register() {
           />
         </label>
 
-        <label className="field">
-          <span>Password</span>
-          <input
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 8 characters"
-          />
-        </label>
+        <PasswordField
+          label="Password"
+          value={password}
+          onChange={setPassword}
+          autoComplete="new-password"
+          minLength={8}
+          required
+          placeholder="At least 8 characters"
+          hint="8 characters or more. A short phrase beats a scrambled word."
+        />
 
         {error && (
           <p className="form-error" role="alert">

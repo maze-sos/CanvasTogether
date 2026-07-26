@@ -108,7 +108,13 @@ B4: web dashboard/login/register/project/settings pages + viewer mode
 
 Phase B verification (e2e role matrix, two-window share-link test)
 
-C0: zustand selectors, Modal a11y, toast variants+aria-live
+B5: brand assets — favicons/PWA icons per color scheme, logo lockups
+
+B6: remove emoji from public/dashboard pages, replace with real icons
+
+B7: UX standards pass on auth/dashboard/project/settings (confirm dialogs, password reveal, focus, validation)
+
+C0: zustand selector refactor (perf substrate)
 
 C1-C3: object names, layers panel, grouping
 
@@ -118,7 +124,7 @@ C7-C9: audio mini player, image editing, hover effects
 
 C10: replay WebM download
 
-C11: visual identity (logo, fonts, tokens, StylePanel, reduced-motion)
+C11: visual identity (fonts, tokens, StylePanel, reduced-motion)
 
 C12+C13: landing rebuild, tutorials page, onboarding + cheat sheet
 

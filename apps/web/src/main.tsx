@@ -9,8 +9,10 @@ import {
   useParams,
 } from "react-router-dom";
 import { RequireAccount } from "./components/RequireAccount";
+import { startThemeSync } from "./lib/theme";
 import "./styles.css";
 import "./styles-platform.css";
+import "./styles-site.css";
 
 // Route-level code splitting: the public pages load without pulling in the
 // canvas stack (Konva, Yjs, Matter.js live in the room chunk).
@@ -35,6 +37,9 @@ const ProjectPage = lazy(() =>
 const Settings = lazy(() =>
   import("./pages/Settings").then((m) => ({ default: m.Settings })),
 );
+const Tutorials = lazy(() =>
+  import("./pages/Tutorials").then((m) => ({ default: m.Tutorials })),
+);
 
 function Fallback() {
   return (
@@ -51,6 +56,9 @@ function LegacyRoomRedirect() {
   return <Navigate to={`/f/${slug}${search}`} replace />;
 }
 
+// Keeps `data-theme` following the OS while the preference is "system".
+startThemeSync();
+
 // No StrictMode: its dev-only double-mount tears down and recreates the
 // Hocuspocus websocket + IndexedDB persistence on every load.
 createRoot(document.getElementById("root")!).render(
@@ -58,6 +66,7 @@ createRoot(document.getElementById("root")!).render(
     <Suspense fallback={<Fallback />}>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/tutorials" element={<Tutorials />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route

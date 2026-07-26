@@ -83,7 +83,7 @@ export function TopBar({ room, peers, conn, objects, mayEdit }: Props) {
     <div className="topbar">
       <div className="topbar-left">
         <Link className="brand" to="/" aria-label="CanvasTogether home">
-          <BrandMark size={26} />
+          <BrandMark variant="icon" size={26} />
         </Link>
         {room.projectId && room.projectName && (
           <Link className="topbar-project" to={`/p/${room.projectId}`}>

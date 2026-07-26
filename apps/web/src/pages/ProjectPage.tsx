@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import type { ProjectDetail } from "@rcic/shared";
 import { canEdit } from "@rcic/shared";
 import { AppShell } from "../components/AppShell";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MembersDialog } from "../components/MembersDialog";
 import { ShareDialog } from "../components/ShareDialog";
 import {
@@ -26,6 +27,10 @@ export function ProjectPage() {
     id: string;
     name: string;
     slug: string;
+  } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    name: string;
   } | null>(null);
 
   const load = useCallback(async () => {
@@ -58,20 +63,10 @@ export function ProjectPage() {
     }
   };
 
-  const removeFile = async (fileId: string, name: string) => {
-    if (
-      !window.confirm(
-        `Delete “${name}”? Its canvas and history are removed for everyone.`,
-      )
-    ) {
-      return;
-    }
-    try {
-      await api.deleteFile(fileId);
-      await load();
-    } catch (err) {
-      setError((err as Error).message);
-    }
+  const removeFile = async (fileId: string) => {
+    await api.deleteFile(fileId);
+    setPendingDelete(null);
+    await load();
   };
 
   if (error && !project) {
@@ -192,7 +187,9 @@ export function ProjectPage() {
                       className="btn icon-only danger"
                       title="Delete this file"
                       aria-label={`Delete ${f.name}`}
-                      onClick={() => void removeFile(f.id, f.name)}
+                      onClick={() =>
+                        setPendingDelete({ id: f.id, name: f.name })
+                      }
                     >
                       <IconTrash size={15} />
                     </button>
@@ -214,6 +211,24 @@ export function ProjectPage() {
       )}
       {shareFor && (
         <ShareDialog file={shareFor} onClose={() => setShareFor(null)} />
+      )}
+      {pendingDelete && (
+        <ConfirmDialog
+          title="Delete this file?"
+          destructive
+          typeToConfirm={pendingDelete.name}
+          confirmLabel="Delete file"
+          body={
+            <>
+              <p>
+                <b>{pendingDelete.name}</b> and its entire history will be
+                removed for everyone in this project. This cannot be undone.
+              </p>
+            </>
+          }
+          onConfirm={() => removeFile(pendingDelete.id)}
+          onCancel={() => setPendingDelete(null)}
+        />
       )}
     </AppShell>
   );

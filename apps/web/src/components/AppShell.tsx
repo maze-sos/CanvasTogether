@@ -36,7 +36,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="app-shell">
       <header className="app-bar">
         <Link to="/dashboard" className="app-bar-brand" aria-label="Dashboard">
-          <BrandMark size={28} withName />
+          <BrandMark size={26} />
         </Link>
 
         <div className="account-menu-wrap">

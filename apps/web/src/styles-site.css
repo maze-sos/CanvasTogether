@@ -1,0 +1,657 @@
+/* ============================================================ public site
+   Landing and tutorials. Shares the app's token set so the marketing pages and
+   the product don't look like two different products. */
+
+.site {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(1200px 640px at 18% -12%, var(--glow-1), transparent 62%),
+    radial-gradient(900px 520px at 88% 4%, var(--glow-2), transparent 58%);
+}
+.site main {
+  flex: 1;
+}
+
+/* --- nav --------------------------------------------------------------- */
+.site-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--scrim);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-bottom: 1px solid var(--border);
+}
+.site-nav-inner {
+  width: min(1140px, 100%);
+  margin: 0 auto;
+  padding: 0 22px;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+.site-nav-brand {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  transition: opacity 0.15s var(--ease);
+}
+.site-nav-brand:hover {
+  opacity: 0.82;
+}
+.site-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-right: auto;
+  font-size: 14px;
+}
+.site-nav-links a {
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.14s var(--ease);
+}
+.site-nav-links a:hover {
+  color: var(--text);
+}
+.site-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.btn.ghost:hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+}
+
+/* --- hero -------------------------------------------------------------- */
+.hero {
+  width: min(1140px, 100%);
+  margin: 0 auto;
+  padding: 72px 22px 40px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 48px;
+  align-items: center;
+}
+.hero-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  animation: rise-in 0.5s var(--ease) both;
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.hero h1 {
+  font-size: clamp(34px, 5vw, 54px);
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+}
+.hero-lede {
+  font-size: 16.5px;
+  line-height: 1.6;
+  color: var(--muted);
+  max-width: 52ch;
+}
+.hero-form {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.hero-form input {
+  flex: 1;
+  min-width: 240px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  padding: 14px 16px;
+  border-radius: var(--radius-m);
+  font: inherit;
+  font-size: 15px;
+  transition:
+    border-color 0.14s var(--ease),
+    box-shadow 0.14s var(--ease);
+}
+.hero-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.hero-note {
+  font-size: 13.5px;
+}
+.hero-note a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.hero-note a:hover {
+  text-decoration: underline;
+}
+
+/* --- hero illustration -------------------------------------------------
+   A stylised canvas rather than a screenshot: it stays truthful as the UI
+   changes, weighs nothing, and never ships a stale marketing image. */
+.hero-visual {
+  display: grid;
+  place-items: center;
+}
+.hero-canvas {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-l);
+  border: 1px solid var(--border-strong);
+  background:
+    radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 0) 0 0 / 26px
+      26px,
+    var(--bg-raised);
+  box-shadow: var(--shadow-l);
+  overflow: hidden;
+  animation: rise-in 0.6s 0.08s var(--ease) both;
+}
+.hero-note-card {
+  position: absolute;
+  padding: 13px 15px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1f2937;
+  box-shadow: var(--shadow-s);
+  animation: float-note 7s var(--ease) infinite;
+}
+.note-a {
+  background: #fde68a;
+  top: 15%;
+  left: 11%;
+  rotate: -4deg;
+}
+.note-b {
+  background: #a7f3d0;
+  top: 45%;
+  left: 27%;
+  rotate: 3deg;
+  animation-delay: -2.4s;
+}
+.note-c {
+  background: #fbcfe8;
+  top: 24%;
+  right: 13%;
+  rotate: 5deg;
+  animation-delay: -4.6s;
+}
+@keyframes float-note {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -7px;
+  }
+}
+.hero-shape {
+  position: absolute;
+  border-radius: 12px;
+}
+.shape-a {
+  width: 78px;
+  height: 78px;
+  background: rgba(109, 141, 250, 0.35);
+  border: 1px solid rgba(109, 141, 250, 0.6);
+  bottom: 16%;
+  right: 22%;
+  rotate: -8deg;
+}
+.shape-b {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(139, 92, 246, 0.32);
+  border: 1px solid rgba(139, 92, 246, 0.55);
+  bottom: 26%;
+  left: 14%;
+}
+/* The peer colour is held in a custom property rather than `color`, because a
+   child setting `color: #fff` for its label would otherwise make its own
+   `currentColor` background white too — an invisible white-on-white pill. */
+.hero-cursor {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-left: 9px solid var(--peer);
+  border-bottom: 13px solid transparent;
+  border-right: 5px solid transparent;
+  rotate: -12deg;
+  animation: drift 9s var(--ease) infinite;
+}
+.hero-cursor span {
+  position: absolute;
+  top: 13px;
+  left: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--peer);
+  rotate: 12deg;
+}
+.cursor-a {
+  --peer: #10b981;
+  top: 30%;
+  left: 46%;
+}
+.cursor-b {
+  --peer: #ec4899;
+  top: 68%;
+  left: 30%;
+  animation-delay: -4s;
+}
+@keyframes drift {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  33% {
+    translate: 26px -18px;
+  }
+  66% {
+    translate: -16px 14px;
+  }
+}
+
+/* --- sections ---------------------------------------------------------- */
+.section {
+  width: min(1140px, 100%);
+  margin: 0 auto;
+  padding: 54px 22px;
+}
+.section-title {
+  font-size: clamp(22px, 3vw, 30px);
+  letter-spacing: -0.03em;
+  margin-bottom: 8px;
+}
+.section-lede {
+  font-size: 15px;
+  max-width: 60ch;
+  margin-bottom: 26px;
+}
+.recent-section .section-title {
+  margin-bottom: 16px;
+}
+
+.page-hero {
+  width: min(1140px, 100%);
+  margin: 0 auto;
+  padding: 58px 22px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.page-hero h1 {
+  font-size: clamp(30px, 4.5vw, 44px);
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+/* --- feature grid ------------------------------------------------------ */
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(268px, 1fr));
+  gap: 16px;
+}
+.feature-card {
+  padding: 22px;
+  border-radius: var(--radius-m);
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition:
+    transform 0.18s var(--ease),
+    border-color 0.18s var(--ease);
+}
+.feature-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--border-strong);
+}
+.feature-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: none;
+}
+.feature-card h3 {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.feature-card p {
+  font-size: 13.8px;
+  line-height: 1.62;
+}
+
+/* --- steps ------------------------------------------------------------- */
+.steps {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(258px, 1fr));
+  gap: 16px;
+  counter-reset: step;
+}
+.steps li {
+  padding: 22px;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--border);
+  background: var(--panel-ghost);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.step-number {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--gradient);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.steps h3 {
+  font-size: 15.5px;
+  letter-spacing: -0.02em;
+}
+.steps p {
+  font-size: 13.8px;
+  line-height: 1.6;
+}
+
+/* --- call to action ---------------------------------------------------- */
+.cta-section {
+  padding-bottom: 76px;
+}
+.cta-card {
+  padding: 46px 26px;
+  border-radius: var(--radius-l);
+  border: 1px solid var(--border-strong);
+  background:
+    radial-gradient(600px 300px at 50% 0%, var(--glow-1), transparent 70%),
+    var(--panel-solid);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--accent);
+}
+.cta-card h2 {
+  font-size: 25px;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+.cta-card p {
+  max-width: 46ch;
+}
+.cta-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+/* --- tutorials --------------------------------------------------------- */
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 28px;
+}
+.toc a {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel-solid);
+  color: var(--muted);
+  font-size: 12.5px;
+  text-decoration: none;
+  transition:
+    color 0.14s var(--ease),
+    border-color 0.14s var(--ease);
+}
+.toc a:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.guide-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.guide-card {
+  padding: 24px;
+  border-radius: var(--radius-m);
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  scroll-margin-top: 84px;
+}
+.guide-card header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 14px;
+}
+.guide-card h2 {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.guide-card ol {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.62;
+}
+.guide-card li::marker {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* --- shortcut reference ------------------------------------------------ */
+.shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(288px, 1fr));
+  gap: 16px;
+}
+.shortcut-group {
+  padding: 20px 22px;
+  border-radius: var(--radius-m);
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+}
+.shortcut-group h3 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.shortcut-group dl {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 0;
+}
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.shortcut-row dt {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.shortcut-row dd {
+  margin: 0;
+  font-size: 13.2px;
+  color: var(--muted);
+  text-align: right;
+}
+
+/* --- footer ------------------------------------------------------------ */
+.site-footer {
+  border-top: 1px solid var(--border);
+  background: var(--panel-ghost);
+  margin-top: 20px;
+}
+.site-footer-inner {
+  width: min(1140px, 100%);
+  margin: 0 auto;
+  padding: 44px 22px 30px;
+  display: flex;
+  gap: 46px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.site-footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 34ch;
+}
+.site-footer-brand p {
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.site-footer-links {
+  display: flex;
+  gap: 54px;
+  flex-wrap: wrap;
+}
+.site-footer-links > div {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.site-footer-links h3 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--faint);
+  margin-bottom: 2px;
+}
+.site-footer-links a {
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 13.5px;
+  transition: color 0.14s var(--ease);
+}
+.site-footer-links a:hover {
+  color: var(--text);
+}
+.site-footer-base {
+  width: min(1140px, 100%);
+  margin: 0 auto;
+  padding: 16px 22px 30px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: 1fr;
+    padding-top: 46px;
+    gap: 34px;
+  }
+  .hero-visual {
+    order: -1;
+  }
+  .hero-canvas {
+    aspect-ratio: 16 / 10;
+  }
+}
+
+@media (max-width: 680px) {
+  .site-nav-links {
+    display: none;
+  }
+  .site-nav-inner {
+    gap: 12px;
+    justify-content: space-between;
+  }
+  .site-nav-actions {
+    margin-left: auto;
+  }
+  .section {
+    padding: 38px 16px;
+  }
+  .hero {
+    padding: 34px 16px 24px;
+  }
+  .shortcut-row {
+    align-items: flex-start;
+  }
+}
+
+/* Motion is decoration here — honour the system preference. */
+@media (prefers-reduced-motion: reduce) {
+  .hero-inner,
+  .hero-canvas,
+  .hero-note-card,
+  .hero-cursor {
+    animation: none;
+  }
+}
+
+/* --- light-theme corrections for the public pages ---------------------- */
+:root[data-theme="light"] .hero-note-card {
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.12);
+}
+:root[data-theme="light"] .shape-a {
+  background: rgba(74, 99, 231, 0.22);
+  border-color: rgba(74, 99, 231, 0.45);
+}
+:root[data-theme="light"] .shape-b {
+  background: rgba(124, 58, 237, 0.2);
+  border-color: rgba(124, 58, 237, 0.42);
+}
+:root[data-theme="light"] .steps li {
+  background: var(--panel-solid);
+}

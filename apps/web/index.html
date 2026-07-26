@@ -1,32 +1,106 @@
 <!doctype html>
-<html lang="en">
+<!-- data-theme is the single source of truth for the palette and for themed
+     assets; src/lib/theme.ts keeps it in step with the saved preference. The
+     inline script below sets it before first paint. -->
+<html lang="en" data-theme="dark">
   <head>
+    <script>
+      // Runs before the stylesheet is applied, so the page never paints in the
+      // wrong theme and then flips (the "flash of incorrect theme").
+      (function () {
+        try {
+          var saved = localStorage.getItem("rcic.theme");
+          var theme =
+            saved === "light" || saved === "dark"
+              ? saved
+              : window.matchMedia("(prefers-color-scheme: light)").matches
+                ? "light"
+                : "dark";
+          document.documentElement.dataset.theme = theme;
+        } catch (e) {
+          /* storage blocked — the default in the markup stands */
+        }
+      })();
+    </script>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
-    />
+    <!-- Pinch-zoom stays enabled: the canvas handles its own gestures, and
+         disabling page zoom breaks magnification for anyone who needs it. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CanvasTogether — real-time infinite canvas</title>
     <meta
       name="description"
-      content="An infinite collaborative canvas with physics, sticky notes, audio and live cursors. Create a room and share the link."
+      content="An infinite collaborative canvas with physics, sticky notes, images, voice notes and live cursors. Create a file, share the link, work together in real time."
     />
+
+    <!-- Favicons follow the browser's theme: the tab strip is the browser's
+         surface, not ours, so the OS preference genuinely decides which mark
+         reads there. Declared light-first so browsers without media support
+         fall back to the variant that works on a light chrome. -->
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href="/icons/light/favicon-32x32.png"
+      media="(prefers-color-scheme: light)"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="16x16"
+      href="/icons/light/favicon-16x16.png"
+      media="(prefers-color-scheme: light)"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href="/icons/dark/favicon-32x32.png"
+      media="(prefers-color-scheme: dark)"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="16x16"
+      href="/icons/dark/favicon-16x16.png"
+      media="(prefers-color-scheme: dark)"
+    />
+    <link rel="shortcut icon" href="/icons/dark/favicon.ico" />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="/icons/dark/apple-icon-180x180.png"
+    />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="msapplication-TileColor" content="#0b0d13" />
+    <meta
+      name="msapplication-TileImage"
+      content="/icons/dark/ms-icon-144x144.png"
+    />
+    <meta
+      name="theme-color"
+      content="#ffffff"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#0b0d13"
+      media="(prefers-color-scheme: dark)"
+    />
+
     <meta property="og:title" content="CanvasTogether" />
     <meta
       property="og:description"
-      content="Real-time infinite canvas — throw shapes, drop stickies, record audio, together."
+      content="Real-time infinite canvas — throw shapes, drop stickies, record voice notes, together."
     />
     <meta property="og:type" content="website" />
-    <meta name="theme-color" content="#0b0d13" />
+    <meta property="og:image" content="/logo-dark.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-    />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎨</text></svg>"
     />
   </head>
   <body>

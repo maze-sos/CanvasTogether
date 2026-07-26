@@ -1,8 +1,21 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { api } from "../lib/api";
-import { getUser, hasSession } from "../lib/session";
+import { Link, useNavigate } from "react-router-dom";
 import { UsernameModal } from "../components/UsernameModal";
+import { SiteFooter } from "../components/site/SiteFooter";
+import { SiteNav } from "../components/site/SiteNav";
+import {
+  IconAudioNote,
+  IconChevronRight,
+  IconClock,
+  IconFile,
+  IconForce,
+  IconPan,
+  IconPhysics,
+  IconSticky,
+  IconUsers,
+} from "../components/icons";
+import { api } from "../lib/api";
+import { getUser, hasSession, isRegistered } from "../lib/session";
 
 interface RecentRoom {
   slug: string;
@@ -27,6 +40,54 @@ export function rememberRoom(slug: string, name: string) {
     JSON.stringify([{ slug, name, ts: Date.now() }, ...rest].slice(0, 8)),
   );
 }
+
+const FEATURES = [
+  {
+    Icon: IconUsers,
+    title: "Everyone, live",
+    body: "Cursors, selections and edits stream between people as they happen. Follow a teammate to ride along with their viewport.",
+  },
+  {
+    Icon: IconPhysics,
+    title: "Objects with weight",
+    body: "Throw a sticky note. Watch it collide, settle and come to rest in the same place on every screen. Attract and repel to sort a mess quickly.",
+  },
+  {
+    Icon: IconPan,
+    title: "Genuinely infinite",
+    body: "Pan and zoom across an unbounded surface that stays smooth past a thousand objects, with a minimap that shows where everyone is working.",
+  },
+  {
+    Icon: IconAudioNote,
+    title: "Voice notes on the canvas",
+    body: "Record a thought where it belongs instead of typing a paragraph. It sits on the board as a playable card.",
+  },
+  {
+    Icon: IconClock,
+    title: "Rewind the session",
+    body: "Every change is logged, so you can scrub the whole file back to any moment and watch how the thinking unfolded.",
+  },
+  {
+    Icon: IconForce,
+    title: "Works offline",
+    body: "Lose the network and keep editing. Changes are held locally and merged without conflicts the moment you reconnect.",
+  },
+];
+
+const STEPS = [
+  {
+    title: "Start a file",
+    body: "Name it and you are on the canvas. No setup, no template picker.",
+  },
+  {
+    title: "Share the link",
+    body: "Send a view or edit link to anyone, or add teammates to the project by email.",
+  },
+  {
+    title: "Think out loud",
+    body: "Shapes, stickies, images and voice notes — arranged however the problem wants to be arranged.",
+  },
+];
 
 export function Landing() {
   const navigate = useNavigate();
@@ -65,70 +126,166 @@ export function Landing() {
   };
 
   return (
-    <div className="landing">
-      <div className="landing-card">
-        <span className="landing-logo">🎨</span>
-        <h1>
-          Think together on an <span className="grad">infinite canvas</span>
-        </h1>
-        <p className="tagline">
-          Create a room, share the link. Sticky notes, shapes, images and voice
-          notes sync live — with physics, so you can throw things at your
-          teammates' ideas.
-        </p>
-        <div className="landing-form">
-          <input
-            placeholder="Name your canvas (e.g. Sprint retro)"
-            value={roomName}
-            maxLength={60}
-            onChange={(e) => setRoomName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void create();
-            }}
-          />
-          <button
-            className="btn primary big"
-            disabled={busy}
-            onClick={() => void create()}
-          >
-            {busy ? "Creating…" : "Create a room"}
-          </button>
-        </div>
-        {user && (
-          <p className="muted">
-            You'll join as <b>{user.username}</b>
-          </p>
-        )}
-        {error && <p className="error">{error}</p>}
-        {recent.length > 0 && (
-          <div className="recent">
-            <h3>Recent rooms</h3>
-            {recent.map((r) => (
-              <button
-                key={r.slug}
-                className="recent-row"
-                onClick={() => navigate(`/f/${r.slug}`)}
-              >
-                <span>{r.name}</span>
-                <span className="muted">
-                  {new Date(r.ts).toLocaleDateString()}
-                </span>
+    <div className="site">
+      <SiteNav />
+
+      <main>
+        <section className="hero">
+          <div className="hero-inner">
+            <p className="eyebrow">Real-time collaborative canvas</p>
+            <h1>
+              Think together on an <span className="grad">infinite canvas</span>
+            </h1>
+            <p className="hero-lede">
+              Sticky notes, shapes, images and voice notes on a surface that
+              never runs out of room — with real physics, live cursors and a
+              replay of everything that happened.
+            </p>
+
+            <form
+              className="hero-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void create();
+              }}
+            >
+              <label className="sr-only" htmlFor="canvas-name">
+                Name your canvas
+              </label>
+              <input
+                id="canvas-name"
+                placeholder="Name your canvas (e.g. Sprint retro)"
+                value={roomName}
+                maxLength={60}
+                onChange={(e) => setRoomName(e.target.value)}
+              />
+              <button className="btn primary big" type="submit" disabled={busy}>
+                {busy ? "Creating…" : "Start a canvas"}
+                <IconChevronRight size={16} />
               </button>
+            </form>
+
+            <p className="hero-note muted">
+              {user ? (
+                <>
+                  You&apos;ll join as <b>{user.username}</b>
+                  {!isRegistered() && (
+                    <>
+                      {" · "}
+                      <Link to="/register">create an account</Link> to keep
+                      projects
+                    </>
+                  )}
+                </>
+              ) : (
+                <>Free to try · no account needed to open a canvas</>
+              )}
+            </p>
+
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+
+          <div className="hero-visual" aria-hidden>
+            <div className="hero-canvas">
+              <span className="hero-note-card note-a">Problem framing</span>
+              <span className="hero-note-card note-b">What if we…</span>
+              <span className="hero-note-card note-c">Ship Thursday</span>
+              <span className="hero-shape shape-a" />
+              <span className="hero-shape shape-b" />
+              <span className="hero-cursor cursor-a">
+                <span>Ada</span>
+              </span>
+              <span className="hero-cursor cursor-b">
+                <span>Ken</span>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {recent.length > 0 && (
+          <section className="section recent-section">
+            <h2 className="section-title">Jump back in</h2>
+            <ul className="file-list">
+              {recent.map((r) => (
+                <li key={r.slug}>
+                  <Link to={`/f/${r.slug}`} className="file-row">
+                    <IconFile size={16} />
+                    <span className="file-row-name">{r.name}</span>
+                    <span className="muted">
+                      {new Date(r.ts).toLocaleDateString()}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section className="section" id="features">
+          <h2 className="section-title">
+            Built for the messy middle of a project
+          </h2>
+          <p className="section-lede muted">
+            Everything here exists because a whiteboard session needed it, not
+            because a feature list did.
+          </p>
+          <div className="feature-grid">
+            {FEATURES.map(({ Icon, title, body }) => (
+              <article className="feature-card" key={title}>
+                <span className="feature-icon">
+                  <Icon size={20} />
+                </span>
+                <h3>{title}</h3>
+                <p className="muted">{body}</p>
+              </article>
             ))}
           </div>
-        )}
-        <div className="feature-chips">
-          <span className="chip">⚡ Real-time sync</span>
-          <span className="chip">🧲 Physics engine</span>
-          <span className="chip">📡 Offline-first</span>
-          <span className="chip">⏱ Session replay</span>
-          <span className="chip">🗺 Minimap radar</span>
-          <span className="chip">🎙 Voice notes</span>
-        </div>
-        <p className="footnote">
-          Free · no account needed · exports to PNG, SVG and JSON
-        </p>
-      </div>
+        </section>
+
+        <section className="section">
+          <h2 className="section-title">Three steps to a shared canvas</h2>
+          <ol className="steps">
+            {STEPS.map((s, i) => (
+              <li key={s.title}>
+                <span className="step-number" aria-hidden>
+                  {i + 1}
+                </span>
+                <h3>{s.title}</h3>
+                <p className="muted">{s.body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="section cta-section">
+          <div className="cta-card">
+            <IconSticky size={26} />
+            <h2>Open a canvas and see</h2>
+            <p className="muted">
+              It takes one click. Bring people in whenever you&apos;re ready.
+            </p>
+            <div className="cta-actions">
+              <button
+                className="btn primary big"
+                onClick={() => void create()}
+                disabled={busy}
+              >
+                Start a canvas
+              </button>
+              <Link className="btn big" to="/tutorials">
+                Read the guide
+              </Link>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <SiteFooter />
+
       {needName && (
         <UsernameModal
           title="First, pick a name"
