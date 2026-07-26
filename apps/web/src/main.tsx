@@ -13,6 +13,7 @@ import { startThemeSync } from "./lib/theme";
 import "./styles.css";
 import "./styles-platform.css";
 import "./styles-site.css";
+import "./styles-canvas.css";
 
 // Route-level code splitting: the public pages load without pulling in the
 // canvas stack (Konva, Yjs, Matter.js live in the room chunk).

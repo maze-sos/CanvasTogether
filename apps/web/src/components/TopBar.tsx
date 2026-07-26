@@ -28,7 +28,8 @@ interface Props {
 }
 
 function StatusPill() {
-  const { conn, synced } = useStore();
+  const conn = useStore((s) => s.conn);
+  const synced = useStore((s) => s.synced);
   const label =
     conn === "connected"
       ? "Live"
@@ -43,7 +44,10 @@ function StatusPill() {
 }
 
 export function TopBar({ room, peers, conn, objects, mayEdit }: Props) {
-  const { followClientId, setFollow, setReplayOpen, showToast } = useStore();
+  const followClientId = useStore((s) => s.followClientId);
+  const setFollow = useStore((s) => s.setFollow);
+  const setReplayOpen = useStore((s) => s.setReplayOpen);
+  const showToast = useStore((s) => s.showToast);
   const [exportOpen, setExportOpen] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
   const me = getUser();

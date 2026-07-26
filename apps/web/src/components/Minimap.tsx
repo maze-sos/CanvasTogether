@@ -17,7 +17,9 @@ const REDRAW_MS = 80;
 /** Minimap + radar: object layout, my viewport, and other users' viewports live. */
 export function Minimap({ objects, peers }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const { viewport, setViewport, setFollow } = useStore();
+  const viewport = useStore((s) => s.viewport);
+  const setViewport = useStore((s) => s.setViewport);
+  const setFollow = useStore((s) => s.setFollow);
   const worldRef = useRef({ x: 0, y: 0, w: 1, h: 1, k: 1 });
   const lastDraw = useRef(0);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);

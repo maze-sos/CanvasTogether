@@ -14,8 +14,11 @@ import { canEdit } from "@rcic/shared";
 import { CanvasStage } from "../canvas/CanvasStage";
 import { contentBounds, inflate } from "../canvas/geometry";
 import { TextEditOverlay } from "../canvas/TextEditOverlay";
+import { CoachMarks, hasSeenCoachMarks } from "../components/CoachMarks";
 import { ErrorBoundary } from "../components/ErrorBoundary";
+import { LayersPanel } from "../components/LayersPanel";
 import { Minimap } from "../components/Minimap";
+import { ShortcutSheet } from "../components/ShortcutSheet";
 import { StylePanel } from "../components/StylePanel";
 import { Toaster } from "../components/Toaster";
 import { Toolbar } from "../components/Toolbar";
@@ -33,8 +36,11 @@ import {
   createObject,
   deleteObjects,
   duplicateObjects,
+  groupObjects,
+  ungroupObjects,
   updateMany,
   updateObject,
+  withGroupsResolved,
 } from "../yjs/objects";
 import { connectRoom, type RoomConnection } from "../yjs/room";
 import { rememberRoom } from "./Landing";
@@ -54,25 +60,25 @@ export function Room() {
   const [room, setRoom] = useState<RoomResponse | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
   const [conn, setConn] = useState<RoomConnection | null>(null);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showCoach, setShowCoach] = useState(false);
   const nodeRefs = useRef(new Map<string, Konva.Node>());
   const stageRef = useRef<Konva.Stage>(null);
 
-  const {
-    viewport,
-    selection,
-    editingId,
-    replayOpen,
-    followClientId,
-    synced,
-    setViewport,
-    setSelection,
-    setEditingId,
-    setConn: setConnState,
-    setSynced,
-    setFollow,
-    setPhysicsOverrides,
-    showToast,
-  } = useStore();
+  const viewport = useStore((s) => s.viewport);
+  const selection = useStore((s) => s.selection);
+  const editingId = useStore((s) => s.editingId);
+  const replayOpen = useStore((s) => s.replayOpen);
+  const followClientId = useStore((s) => s.followClientId);
+  const synced = useStore((s) => s.synced);
+  const setViewport = useStore((s) => s.setViewport);
+  const setSelection = useStore((s) => s.setSelection);
+  const setEditingId = useStore((s) => s.setEditingId);
+  const setConnState = useStore((s) => s.setConn);
+  const setSynced = useStore((s) => s.setSynced);
+  const setFollow = useStore((s) => s.setFollow);
+  const setPhysicsOverrides = useStore((s) => s.setPhysicsOverrides);
+  const showToast = useStore((s) => s.showToast);
 
   // Until the server tells us otherwise, assume we may edit: the canvas mounts
   // before the room lookup resolves, and flipping controls off then on again is
@@ -131,6 +137,13 @@ export function Room() {
   const objects = useObjects(conn?.objects ?? null);
   const peers = usePeers(conn);
 
+  // First visit only, and only once the canvas chrome exists to point at.
+  useEffect(() => {
+    if (!conn || hasSeenCoachMarks()) return;
+    const t = setTimeout(() => setShowCoach(true), 900);
+    return () => clearTimeout(t);
+  }, [conn]);
+
   // First load: fit the viewport to existing content instead of opening at 0,0.
   const fitted = useRef(false);
   useEffect(() => {
@@ -186,6 +199,10 @@ export function Room() {
   // --- awareness broadcasting -------------------------------------------
   const sendCursor = useAwarenessField(conn, "cursor", 30);
   const sendViewport = useAwarenessField(conn, "viewport", 10);
+  // In-flight resize/rotate. 30Hz matches cursors: fast enough to read as
+  // continuous, and it never touches the document.
+  const sendTransform = useAwarenessField(conn, "xf", 30);
+  const sendSelection = useAwarenessField(conn, "selection", 10);
 
   useEffect(() => {
     const b: ViewportBounds = visibleWorldBounds(
@@ -195,6 +212,12 @@ export function Room() {
     );
     sendViewport(b);
   }, [viewport, sendViewport]);
+
+  // Let peers see what this client has selected, so an impending change is
+  // visible before it happens rather than after.
+  useEffect(() => {
+    sendSelection(selection);
+  }, [selection, sendSelection]);
 
   // --- follow mode -------------------------------------------------------
   useEffect(() => {
@@ -219,6 +242,13 @@ export function Room() {
       if (target.closest("textarea,input")) return;
       const sel = useStore.getState().selection;
       const mod = e.ctrlKey || e.metaKey;
+
+      // "?" opens the keyboard reference from anywhere on the canvas.
+      if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
+        e.preventDefault();
+        setShowShortcuts((s) => !s);
+        return;
+      }
 
       // Viewers keep navigation (Escape, tools that only change local state)
       // but every mutating shortcut is inert. The server refuses their writes
@@ -247,9 +277,39 @@ export function Room() {
             showToast("Object limit reached for this room");
           if (made.length) setSelection(made);
         }
+      } else if (mod && e.key.toLowerCase() === "g") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          // Ungroup whatever groups the selection touches.
+          const groups = [
+            ...new Set(
+              objects
+                .filter((o) => sel.includes(o.id))
+                .map((o) => (o.type === "group" ? o.id : o.groupId))
+                .filter(Boolean),
+            ),
+          ];
+          if (groups.length) {
+            setSelection(ungroupObjects(conn.doc, conn.objects, groups));
+          }
+        } else if (sel.length > 1) {
+          const id = groupObjects(
+            conn.doc,
+            conn.objects,
+            sel,
+            getUser()?.id ?? "",
+          );
+          if (id) setSelection([id]);
+        }
       } else if (e.key === "Delete" || e.key === "Backspace") {
         if (sel.length) {
-          deleteObjects(conn.doc, conn.objects, sel);
+          // Deleting a group takes its members with it, and a group left with
+          // no members is removed rather than lingering as an empty row.
+          deleteObjects(
+            conn.doc,
+            conn.objects,
+            withGroupsResolved(conn.objects, sel),
+          );
           setSelection([]);
         }
       } else if (e.key === "Escape") {
@@ -372,6 +432,7 @@ export function Room() {
           peers={peers}
           physics={physics}
           onCursorMove={(pos) => sendCursor(pos)}
+          onTransformPreview={(deltas) => sendTransform(deltas)}
           nodeRefs={nodeRefs.current}
           stageRef={stageRef}
           readOnly={!mayEdit}
@@ -385,8 +446,18 @@ export function Room() {
         mayEdit={mayEdit}
       />
       {mayEdit && <Toolbar conn={conn} slug={slug} shareToken={shareToken} />}
+      <LayersPanel conn={conn} objects={objects} readOnly={!mayEdit} />
+      {showShortcuts && (
+        <ShortcutSheet onClose={() => setShowShortcuts(false)} />
+      )}
+      {showCoach && <CoachMarks onDone={() => setShowCoach(false)} />}
       {mayEdit && selection.length > 0 && !editingObj && (
-        <StylePanel conn={conn} objects={objects} />
+        <StylePanel
+          conn={conn}
+          objects={objects}
+          slug={slug}
+          shareToken={shareToken}
+        />
       )}
       {mayEdit && editingObj && (
         <TextEditOverlay conn={conn} obj={editingObj} />

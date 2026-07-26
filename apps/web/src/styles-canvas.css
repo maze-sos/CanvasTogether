@@ -1,0 +1,418 @@
+/* ============================================================ workspace
+   Layers tray, revised style panel, and the motion policy for the canvas. */
+
+/* --- layers tray ------------------------------------------------------- */
+.layers {
+  position: fixed;
+  left: 12px;
+  top: 66px;
+  bottom: 12px;
+  width: 232px;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-m);
+  z-index: 12;
+  overflow: hidden;
+  animation: slide-right 0.22s var(--ease);
+}
+@keyframes slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+.layers.collapsed {
+  width: auto;
+  bottom: auto;
+}
+
+.layers-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 11px 13px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+}
+.layers.collapsed .layers-toggle {
+  border-bottom: 0;
+}
+.layers-toggle:hover {
+  background: var(--panel-2);
+}
+.layers-count {
+  margin-left: auto;
+  color: var(--faint);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.layers-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.layers-empty {
+  padding: 18px 12px;
+  color: var(--faint);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px 5px 8px;
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  /* Rows are uniform and can number in the hundreds; let the browser skip the
+     ones scrolled out of view rather than virtualising by hand. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 30px;
+}
+.layer-row:hover {
+  background: var(--panel-2);
+}
+.layer-row.active {
+  background: var(--accent-soft);
+  border-color: rgba(109, 141, 250, 0.4);
+}
+.layer-row.is-hidden .layer-name,
+.layer-row.is-hidden .layer-icon {
+  opacity: 0.45;
+}
+.layer-row.drop-target {
+  border-top-color: var(--accent);
+}
+
+.layer-twisty {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--faint);
+  cursor: pointer;
+}
+.layer-twisty:hover {
+  color: var(--text);
+}
+.layer-icon {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  flex: none;
+  width: 16px;
+}
+.layer-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layer-sub {
+  color: var(--faint);
+  margin-left: 6px;
+  font-size: 11px;
+}
+.layer-rename {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-raised);
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 2px 6px;
+}
+.layer-rename:focus {
+  outline: none;
+}
+
+.layer-actions {
+  display: flex;
+  gap: 1px;
+  flex: none;
+  opacity: 0;
+  transition: opacity 0.13s var(--ease);
+}
+.layer-row:hover .layer-actions,
+.layer-row:focus-within .layer-actions,
+.layer-row.active .layer-actions {
+  opacity: 1;
+}
+/* A hidden or locked object must show why even when the row isn't hovered. */
+.layer-row.is-hidden .layer-actions {
+  opacity: 1;
+}
+.layer-actions button {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: var(--faint);
+  cursor: pointer;
+}
+.layer-actions button:hover {
+  background: var(--panel-3);
+  color: var(--text);
+}
+.layer-actions button[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.layers-foot {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+.layers-foot .btn {
+  flex: 1;
+  justify-content: center;
+  font-size: 12px;
+  padding: 6px 8px;
+}
+.layers-foot .btn.icon-only {
+  flex: none;
+}
+
+/* --- style panel ------------------------------------------------------- */
+.sp-head {
+  margin-bottom: 2px;
+}
+.sp-name {
+  width: 100%;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 10px;
+  transition: border-color 0.13s var(--ease);
+}
+.sp-name:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.sp-name:disabled {
+  opacity: 0.75;
+  cursor: default;
+}
+.sp-row.wrap {
+  flex-wrap: wrap;
+}
+.sp-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 11.5px;
+  min-width: 34px;
+  text-align: right;
+}
+.sp-mini {
+  color: var(--faint);
+  font-size: 11px;
+  width: 52px;
+  flex: none;
+}
+.sp-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sp-check input {
+  accent-color: var(--accent);
+}
+
+.sp-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  margin-top: 2px;
+}
+/* Front/back belong together — a segmented pair reads as one control. */
+.sp-group {
+  display: flex;
+  flex: 1;
+}
+.sp-group .btn {
+  flex: 1;
+  justify-content: center;
+  border-radius: 0;
+  font-size: 12px;
+}
+.sp-group .btn:first-child {
+  border-radius: var(--radius-s) 0 0 var(--radius-s);
+}
+.sp-group .btn:last-child {
+  border-radius: 0 var(--radius-s) var(--radius-s) 0;
+  border-left-width: 0;
+}
+
+@media (max-width: 900px) {
+  .layers {
+    display: none; /* the tray needs room the canvas can't spare on a phone */
+  }
+}
+
+/* Every animation here is decoration on top of a working UI. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* --- making room for the tray -----------------------------------------
+   The toolbar and zoom bar were pinned to the left edge, which is now where
+   the layers tray lives. Shifted rather than re-anchored so the muscle memory
+   of "tools on the left" survives. */
+.toolbar {
+  left: 258px;
+}
+.zoombar {
+  left: 258px;
+}
+.canvas-hint {
+  padding-left: 240px;
+}
+
+@media (max-width: 900px) {
+  .toolbar,
+  .zoombar {
+    left: 14px;
+  }
+  .canvas-hint {
+    padding-left: 0;
+  }
+}
+
+/* --- coach marks ------------------------------------------------------- */
+.coach-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  animation: fade-in 0.2s var(--ease);
+}
+/* Dim everything except the element being described, using one huge shadow
+   rather than four positioned overlays. */
+.coach-spotlight {
+  position: fixed;
+  border-radius: var(--radius-l);
+  box-shadow:
+    0 0 0 9999px rgba(4, 6, 11, 0.66),
+    0 0 0 2px var(--accent);
+  transition:
+    left 0.2s var(--ease),
+    top 0.2s var(--ease),
+    width 0.2s var(--ease),
+    height 0.2s var(--ease);
+}
+.coach-card {
+  position: fixed;
+  width: min(88vw, 280px);
+  padding: 16px;
+  border-radius: var(--radius-m);
+  background: var(--panel-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-l);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.coach-step {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.coach-card h3 {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+.coach-card p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.coach-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Dragging on the canvas used to leave the surrounding chrome's labels
+   highlighted, because a marquee is still a text drag as far as the DOM is
+   concerned. Inputs keep their selection behaviour. */
+.room,
+.topbar,
+.toolbar,
+.layers,
+.style-panel,
+.zoombar,
+.minimap-wrap,
+.canvas-hint {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.room input,
+.room textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}

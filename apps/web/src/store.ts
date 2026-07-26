@@ -1,5 +1,16 @@
 import { create } from "zustand";
 
+/**
+ * UI state for the canvas.
+ *
+ * Read it one field at a time — `useStore((s) => s.tool)` — never as a whole
+ * object. Destructuring the store subscribes the component to *every* field, so
+ * a cursor moving at 30Hz (which updates peers and, through them, anything
+ * touching the store) re-rendered the toolbar, top bar, minimap and style panel
+ * along with it. Setters are created once and keep their identity forever, so
+ * selecting them costs nothing.
+ */
+
 export type Tool =
   | "select"
   | "pan"

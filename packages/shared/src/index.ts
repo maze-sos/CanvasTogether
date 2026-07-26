@@ -178,7 +178,15 @@ export interface HistoryResponse {
 // Canvas objects (stored per-object as a Y.Map matching this shape;
 // `text` lives as a nested Y.Text under key "text")
 // ---------------------------------------------------------------------------
-export type ObjectType = "shape" | "text" | "sticky" | "image" | "audio";
+/**
+ * `group` is a container with no geometry of its own — its bounds are derived
+ * from whatever members point at it via `groupId`. Keeping it in the same flat
+ * map (rather than nesting children inside it) is what makes grouping safe
+ * under concurrent editing: two people grouping overlapping sets only ever
+ * write a last-write-wins scalar per member.
+ */
+export type ObjectType =
+  "shape" | "text" | "sticky" | "image" | "audio" | "group";
 export type ShapeKind = "rect" | "ellipse" | "triangle";
 
 export interface BaseObject {
@@ -197,6 +205,26 @@ export interface BaseObject {
   url: string; // used by image/audio
   physics: boolean;
   createdBy: string;
+  /** Author-given label, shown in the layers tray and on audio cards. */
+  name: string;
+  /** Hidden objects stay in the document but are not rendered or selectable. */
+  hidden: boolean;
+  /** Locked objects render but cannot be picked, dragged or transformed. */
+  locked: boolean;
+  /** Id of the `group` object this belongs to, or "" when ungrouped. */
+  groupId: string;
+  /** Image adjustments; all no-ops at their defaults. */
+  opacity: number;
+  brightness: number;
+  contrast: number;
+  grayscale: number;
+  /** Crop rect in source-image pixels; w/h of 0 means "no crop". */
+  cropX: number;
+  cropY: number;
+  cropW: number;
+  cropH: number;
+  /** Locks the aspect ratio while resizing. */
+  keepRatio: boolean;
   // text content is a Y.Text — represented as plain string in snapshots/exports
   text?: string;
 }
@@ -214,7 +242,45 @@ export const OBJECT_DEFAULTS: Omit<BaseObject, "id" | "type" | "createdBy"> = {
   shape: "rect",
   url: "",
   physics: false,
+  name: "",
+  hidden: false,
+  locked: false,
+  groupId: "",
+  opacity: 1,
+  brightness: 0,
+  contrast: 0,
+  grayscale: 0,
+  cropX: 0,
+  cropY: 0,
+  cropW: 0,
+  cropH: 0,
+  keepRatio: false,
 };
+
+/** Fallback label when an object has no author-given name. */
+export function defaultObjectName(
+  type: ObjectType,
+  shape: ShapeKind = "rect",
+): string {
+  switch (type) {
+    case "shape":
+      return shape === "ellipse"
+        ? "Ellipse"
+        : shape === "triangle"
+          ? "Triangle"
+          : "Rectangle";
+    case "text":
+      return "Text";
+    case "sticky":
+      return "Sticky note";
+    case "image":
+      return "Image";
+    case "audio":
+      return "Voice note";
+    case "group":
+      return "Group";
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Awareness payload (ephemeral — never persisted or logged)
@@ -241,12 +307,32 @@ export interface PhysicsDelta {
   ts: number;
 }
 
+/** In-flight geometry while someone is resizing or rotating. */
+export interface TransformDelta {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r: number;
+}
+
 export interface AwarenessState {
   user?: AwarenessUser;
   cursor?: { x: number; y: number } | null;
   viewport?: ViewportBounds;
   // objectId -> in-flight physics position, only while this client simulates it
   phys?: Record<string, PhysicsDelta>;
+  /**
+   * objectId -> in-flight resize/rotate, only while a gesture is happening.
+   *
+   * Ephemeral like physics rather than a stream of CRDT writes: the canvas node
+   * being transformed is a Konva Group with no intrinsic size, so committing
+   * width mid-gesture would feed back into the handle's own scale. The single
+   * authoritative write lands on release.
+   */
+  xf?: Record<string, TransformDelta>;
+  /** What this client has selected, so peers can see it. */
+  selection?: string[];
 }
 
 // ---------------------------------------------------------------------------

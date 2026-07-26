@@ -7,7 +7,9 @@ const MIN_SCALE = 0.05;
 const MAX_SCALE = 4;
 
 export function ZoomControls({ objects }: { objects: CanvasObj[] }) {
-  const { viewport, setViewport, setFollow } = useStore();
+  const viewport = useStore((s) => s.viewport);
+  const setViewport = useStore((s) => s.setViewport);
+  const setFollow = useStore((s) => s.setFollow);
 
   const zoomTo = (scale: number) => {
     const s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));

@@ -15,7 +15,8 @@ interface Props {
  * note at once and both can Ctrl+Z their own changes.
  */
 export function TextEditOverlay({ conn, obj }: Props) {
-  const { viewport, setEditingId } = useStore();
+  const viewport = useStore((s) => s.viewport);
+  const setEditingId = useStore((s) => s.setEditingId);
   const ref = useRef<HTMLTextAreaElement>(null);
   const ytext = getYText(conn.objects, obj.id);
   const [value, setValue] = useState(ytext?.toString() ?? "");

@@ -53,7 +53,11 @@ interface Props {
 }
 
 export function Toolbar({ conn, slug, shareToken }: Props) {
-  const { tool, setTool, viewport, showToast, setSelection } = useStore();
+  const tool = useStore((s) => s.tool);
+  const setTool = useStore((s) => s.setTool);
+  const viewport = useStore((s) => s.viewport);
+  const showToast = useStore((s) => s.showToast);
+  const setSelection = useStore((s) => s.setSelection);
   const fileRef = useRef<HTMLInputElement>(null);
   const [recording, setRecording] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);

@@ -1,19 +1,24 @@
 import type Konva from "konva";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Layer, Rect, Shape, Stage, Transformer } from "react-konva";
+import type { TransformDelta } from "@rcic/shared";
+import { publishDevSnapshot } from "../lib/devHooks";
 import { getUser } from "../lib/session";
 import type { PhysicsController } from "../physics/engine";
 import { toWorld, useStore, visibleWorldBounds } from "../store";
 import type { PeerState } from "../yjs/hooks";
 import {
   createObject,
+  expandSelection,
   updateMany,
   updateObject,
   type CanvasObj,
 } from "../yjs/objects";
 import type { RoomConnection } from "../yjs/room";
+import { styleAnchor } from "./anchors";
 import { CanvasObject, type ObjectHandlers } from "./CanvasObject";
 import { CursorsLayer } from "./CursorsLayer";
+import { PeerSelectionsLayer } from "./PeerSelectionsLayer";
 import {
   inflate,
   intersects,
@@ -30,6 +35,8 @@ interface Props {
   peers: PeerState[];
   physics: PhysicsController;
   onCursorMove: (pos: { x: number; y: number } | null) => void;
+  /** Broadcasts in-flight resize/rotate geometry to peers (throttled). */
+  onTransformPreview: (deltas: Record<string, TransformDelta>) => void;
   nodeRefs: Map<string, Konva.Node>;
   stageRef: React.RefObject<Konva.Stage>;
   /** Viewer access: pan, zoom and select, but never mutate. */
@@ -42,23 +49,22 @@ export function CanvasStage({
   peers,
   physics,
   onCursorMove,
+  onTransformPreview,
   nodeRefs,
   stageRef,
   readOnly = false,
 }: Props) {
-  const {
-    tool,
-    viewport,
-    selection,
-    editingId,
-    physicsOverrides,
-    setTool,
-    setViewport,
-    setSelection,
-    setEditingId,
-    setFollow,
-    showToast,
-  } = useStore();
+  const tool = useStore((s) => s.tool);
+  const viewport = useStore((s) => s.viewport);
+  const selection = useStore((s) => s.selection);
+  const editingId = useStore((s) => s.editingId);
+  const physicsOverrides = useStore((s) => s.physicsOverrides);
+  const setTool = useStore((s) => s.setTool);
+  const setViewport = useStore((s) => s.setViewport);
+  const setSelection = useStore((s) => s.setSelection);
+  const setEditingId = useStore((s) => s.setEditingId);
+  const setFollow = useStore((s) => s.setFollow);
+  const showToast = useStore((s) => s.showToast);
 
   const trRef = useRef<Konva.Transformer>(null);
   const [size, setSize] = useState({
@@ -93,6 +99,7 @@ export function CanvasStage({
   const pinch = useRef<{ dist: number; cx: number; cy: number } | null>(null);
   const forceActive = useRef(false);
   const grabbing = useRef(false);
+  const transformFrame = useRef(0);
 
   useEffect(() => {
     const onResize = () =>
@@ -122,19 +129,60 @@ export function CanvasStage({
     };
   }, []);
 
-  // Attach transformer to selected nodes.
+  /**
+   * Ids the transformer actually manipulates.
+   *
+   * A group draws nothing and has no node, so selecting one has to resolve to
+   * its members or the handles vanish. Locked and hidden objects are excluded
+   * so they can't be resized out from under the lock.
+   */
+  const transformIds = useMemo(() => {
+    const members = new Map<string, string[]>();
+    for (const o of objects) {
+      if (!o.groupId) continue;
+      members.set(o.groupId, [...(members.get(o.groupId) ?? []), o.id]);
+    }
+    const usable = new Map(
+      objects.filter((o) => !o.locked && !o.hidden).map((o) => [o.id, o]),
+    );
+    const out: string[] = [];
+    for (const id of selection) {
+      const obj = usable.get(id);
+      if (!obj) continue;
+      if (obj.type === "group") {
+        for (const memberId of members.get(id) ?? []) {
+          if (usable.has(memberId)) out.push(memberId);
+        }
+      } else {
+        out.push(id);
+      }
+    }
+    return out;
+  }, [selection, objects]);
+
   useEffect(() => {
     const tr = trRef.current;
     if (!tr) return;
-    const nodes = selection
+    const nodes = transformIds
       .map((id) => nodeRefs.get(id))
       .filter((n): n is Konva.Node => Boolean(n));
     tr.nodes(nodes);
     tr.getLayer()?.batchDraw();
-  }, [selection, objects, nodeRefs]);
+  }, [transformIds, objects, nodeRefs]);
+
+  // Images with a locked aspect ratio constrain the whole gesture, which is the
+  // behaviour people expect when a photo is selected.
+  const keepRatio = useMemo(
+    () =>
+      transformIds.length > 0 &&
+      transformIds.every((id) => objects.find((o) => o.id === id)?.keepRatio),
+    [transformIds, objects],
+  );
 
   // Viewport culling: render only what's on screen (+margin), plus selected
   // and physics-active objects so interactions never pop out of existence.
+  // Groups and hidden objects draw nothing — a group is just a membership
+  // marker, and hidden means hidden.
   const visible = useMemo(() => {
     const bounds = inflate(
       visibleWorldBounds(viewport, size.w, size.h),
@@ -143,11 +191,60 @@ export function CanvasStage({
     const sel = new Set(selection);
     return objects.filter(
       (o) =>
-        sel.has(o.id) ||
-        physicsOverrides[o.id] !== undefined ||
-        intersects(looseBounds(o), bounds),
+        o.type !== "group" &&
+        !o.hidden &&
+        (sel.has(o.id) ||
+          physicsOverrides[o.id] !== undefined ||
+          intersects(looseBounds(o), bounds)),
     );
   }, [objects, viewport, size, selection, physicsOverrides]);
+
+  /**
+   * Positions to draw at instead of the document's, from either our own physics
+   * simulation or a peer's in-flight gesture. Peer transforms win: if someone
+   * is actively resizing an object, that is the freshest truth for it.
+   */
+  const overrides = useMemo(() => {
+    const merged: Record<
+      string,
+      { x: number; y: number; r: number; w?: number; h?: number }
+    > = { ...physicsOverrides };
+    for (const peer of peers) {
+      if (!peer.xf) continue;
+      for (const [id, t] of Object.entries(peer.xf)) {
+        merged[id] = { x: t.x, y: t.y, r: t.r, w: t.w, h: t.h };
+      }
+    }
+    return merged;
+  }, [physicsOverrides, peers]);
+
+  // Lets the end-to-end drills observe what this client believes. Compiled out
+  // of production builds.
+  useEffect(() => {
+    publishDevSnapshot({
+      objects: () => objects,
+      previewWidth: () => {
+        for (const peer of peers) {
+          const first = peer.xf && Object.values(peer.xf)[0];
+          if (first) return first.w;
+        }
+        return null;
+      },
+      peerSelectionCount: () =>
+        peers.reduce((n, p) => n + (p.selection?.length ?? 0), 0),
+      screenRect: (id: string) => {
+        const obj = objects.find((o) => o.id === id);
+        if (!obj) return null;
+        const v = latest.current.viewport;
+        return {
+          x: obj.x * v.scale + v.x,
+          y: obj.y * v.scale + v.y,
+          w: obj.w * v.scale,
+          h: obj.h * v.scale,
+        };
+      },
+    });
+  }, [objects, peers]);
 
   const zoomAt = useCallback(
     (sx: number, sy: number, factor: number) => {
@@ -335,9 +432,17 @@ export function CanvasStage({
         h: Math.abs(marquee.cy - marquee.sy),
       };
       if (r.w > 4 || r.h > 4) {
-        setSelection(
-          objects.filter((o) => intersects(looseBounds(o), r)).map((o) => o.id),
-        );
+        const hits = objects
+          .filter(
+            (o) =>
+              o.type !== "group" &&
+              !o.hidden &&
+              !o.locked &&
+              intersects(looseBounds(o), r),
+          )
+          .map((o) => o.id);
+        // Marquee over one member of a group takes the whole group with it.
+        setSelection(expandSelection(conn.objects, hits));
       }
       setMarquee(null);
     }
@@ -398,13 +503,20 @@ export function CanvasStage({
   const handlers: ObjectHandlers = useMemo(
     () => ({
       onSelect: (id, additive) => {
+        const { conn: c } = latest.current;
+        // Clicking any member selects its whole group — the group is the unit
+        // you manipulate until you explicitly enter it (double-click).
+        const ids = expandSelection(c.objects, [id]);
         const sel = useStore.getState().selection;
         if (additive) {
+          const already = ids.every((i) => sel.includes(i));
           setSelection(
-            sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id],
+            already
+              ? sel.filter((s) => !ids.includes(s))
+              : [...new Set([...sel, ...ids])],
           );
-        } else if (!sel.includes(id)) {
-          setSelection([id]);
+        } else if (!ids.every((i) => sel.includes(i))) {
+          setSelection(ids);
         }
       },
       onDblClick: (id) => {
@@ -412,12 +524,15 @@ export function CanvasStage({
         if (obj && (obj.type === "text" || obj.type === "sticky")) {
           setSelection([id]);
           setEditingId(id);
+        } else if (obj?.groupId) {
+          // Enter the group: select the one member that was clicked.
+          setSelection([id]);
         }
       },
       onDragStart: (id) => {
         let sel = useStore.getState().selection;
         if (!sel.includes(id)) {
-          sel = [id];
+          sel = expandSelection(latest.current.conn.objects, [id]);
           setSelection(sel);
         }
         dragStart.current = new Map();
@@ -475,22 +590,56 @@ export function CanvasStage({
     [setSelection, setEditingId, nodeRefs, stageRef],
   );
 
-  const handleTransformEnd = () => {
-    const patches: Record<string, Partial<CanvasObj>> = {};
-    for (const id of selection) {
+  /** Live geometry of the objects currently under the transformer. */
+  const readTransform = (): Record<string, TransformDelta> => {
+    const out: Record<string, TransformDelta> = {};
+    for (const id of transformIds) {
       const node = nodeRefs.get(id);
       const obj = objects.find((o) => o.id === id);
       if (!node || !obj) continue;
-      patches[id] = {
+      out[id] = {
         x: node.x(),
         y: node.y(),
-        rotation: Math.round(node.rotation() * 10) / 10,
+        r: Math.round(node.rotation() * 10) / 10,
         w: Math.max(8, obj.w * node.scaleX()),
         h: Math.max(8, obj.h * node.scaleY()),
       };
-      node.scale({ x: 1, y: 1 });
     }
-    updateMany(conn.doc, conn.objects, patches);
+    return out;
+  };
+
+  /**
+   * Resizing and rotating used to reach other people only on release, so a
+   * two-second gesture arrived as a single jump at the end.
+   *
+   * The in-flight geometry goes over awareness rather than Yjs — the same
+   * channel physics uses. Writing size to the document mid-gesture is not an
+   * option: the transformed node is a Konva Group with no intrinsic size, so
+   * its width lives on its children while the handles drive the Group's scale,
+   * and folding one into the other every frame makes the two chase each other.
+   * One authoritative write still lands on release.
+   */
+  const handleTransform = () => {
+    if (transformFrame.current) return;
+    transformFrame.current = requestAnimationFrame(() => {
+      transformFrame.current = 0;
+      onTransformPreview(readTransform());
+    });
+  };
+
+  const handleTransformEnd = () => {
+    if (transformFrame.current) {
+      cancelAnimationFrame(transformFrame.current);
+      transformFrame.current = 0;
+    }
+    const patches: Record<string, Partial<CanvasObj>> = {};
+    for (const [id, t] of Object.entries(readTransform())) {
+      patches[id] = { x: t.x, y: t.y, rotation: t.r, w: t.w, h: t.h };
+      nodeRefs.get(id)?.scale({ x: 1, y: 1 });
+    }
+    if (Object.keys(patches).length)
+      updateMany(conn.doc, conn.objects, patches);
+    onTransformPreview({}); // stop previewing; the document is now the truth
   };
 
   const cursorStyle =
@@ -562,9 +711,9 @@ export function CanvasStage({
           <CanvasObject
             key={o.id}
             obj={o}
-            override={physicsOverrides[o.id]}
-            draggable={tool === "select" && !readOnly}
-            physicsTool={tool === "physics" && !readOnly}
+            override={overrides[o.id]}
+            draggable={tool === "select" && !readOnly && !o.locked}
+            physicsTool={tool === "physics" && !readOnly && !o.locked}
             editing={editingId === o.id}
             handlers={handlers}
           />
@@ -574,11 +723,16 @@ export function CanvasStage({
           rotateEnabled={!readOnly}
           resizeEnabled={!readOnly}
           flipEnabled={false}
+          keepRatio={keepRatio}
           anchorSize={9}
-          anchorCornerRadius={4}
+          anchorCornerRadius={2}
           borderStroke="#60a5fa"
           anchorStroke="#60a5fa"
           anchorFill="#0f1117"
+          rotateAnchorOffset={26}
+          rotateAnchorCursor="grab"
+          anchorStyleFunc={styleAnchor}
+          onTransform={handleTransform}
           onTransformEnd={handleTransformEnd}
           boundBoxFunc={(oldBox, newBox) =>
             newBox.width < 8 || newBox.height < 8 ? oldBox : newBox
@@ -598,6 +752,11 @@ export function CanvasStage({
         )}
       </Layer>
 
+      <PeerSelectionsLayer
+        peers={peers}
+        objects={objects}
+        scale={viewport.scale}
+      />
       <CursorsLayer peers={peers} scale={viewport.scale} />
     </Stage>
   );
