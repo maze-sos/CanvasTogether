@@ -19,9 +19,21 @@
 ```
 
 - **Document model**: one Y.Doc per room; `Y.Map("objects")` keyed by object id, each a
-  `Y.Map` of properties with nested `Y.Text` for text/sticky content.
-- **Awareness (ephemeral, never persisted)**: cursors, viewports, in-flight physics
-  deltas. This is why the update log stays small — 60fps physics never touches the CRDT.
+  `Y.Map` of properties with nested `Y.Text` for text/sticky content. Every field is
+  read with a default, so a document written before a field existed still loads.
+- **Grouping** is flat: a `group` object with no geometry, plus a `groupId` scalar on
+  each member. Nesting children inside a container would make two people grouping
+  overlapping selections fight over a shared array; a per-member last-write-wins field
+  cannot corrupt. A group's bounds are derived from its members at render time.
+- **Awareness (ephemeral, never persisted)**: cursors, viewports, selections, in-flight
+  physics deltas and in-flight resize/rotate geometry. This is why the update log stays
+  small — 60fps physics and continuous gestures never touch the CRDT.
+- **Live gestures**: dragging writes to the document per frame (rAF-coalesced), but
+  resize/rotate streams over awareness and commits once on release. Not a stylistic
+  split: the transformed node is a Konva `Group` whose size lives on its children while
+  the handles drive the Group's `scale`, so folding one into the other every frame makes
+  the two chase each other. `apps/web/scripts/collab-drill.ts` asserts a second browser
+  observes the intermediate sizes.
 - **Physics ownership**: last client to grab an object simulates it; others render its
   awareness deltas. On Matter.js sleep the owner writes the resting position to Yjs once.
   If an owner disconnects mid-flight, the lowest remaining clientID adopts the object.
@@ -180,3 +192,26 @@ persisted afterwards in order.
 - **The web bundle is code-split**: the landing route ships without the canvas
   stack; Konva, Yjs and Matter.js are separate cached vendor chunks; the replay
   UI loads on demand.
+- **Store reads are per-field selectors** (`useStore((s) => s.tool)`), never a
+  whole-store destructure. A cursor moving at 30Hz updates peers, and a component
+  subscribed to the whole store re-renders on every one of those — which used to
+  mean the toolbar, top bar, minimap and style panel redrew continuously while
+  anyone moved a mouse.
+- **Theme**: the site, auth and dashboard follow a saved preference, else the
+  browser's `prefers-color-scheme`; `data-theme` on `<html>` is the single source
+  of truth and an inline script sets it before first paint. The canvas pins itself
+  dark — on an infinite canvas the artwork should be the brightest thing on screen.
+
+## Verification scripts
+
+These live in `apps/web/scripts/` and run against a live stack (`pnpm dev`). They
+cover the claims that unit tests structurally cannot:
+
+| Script                             | Proves                                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `outage-drill.ts`                  | Collaboration survives a Postgres outage; readiness reports 503; buffered log entries persist in order. |
+| `permissions-drill.ts`             | A view-only client's writes never reach other clients, and a revoked link cannot reconnect.             |
+| `collab-drill.ts`                  | Two browsers: live resize is visible mid-gesture, peer selections show, grouping replicates.            |
+| `replay-recording-check.ts`        | The replay download is a real WebM (size + EBML magic), not an empty container.                         |
+| `sync-test.ts`, `recovery-test.ts` | Two-client convergence, actor-attributed history, snapshot recovery, bad-token rejection.               |
+| `shots.ts`, `workspace-shots.ts`   | Screenshot every page in both themes and at mobile width; assert pages actually scroll.                 |
