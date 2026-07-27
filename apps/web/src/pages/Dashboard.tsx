@@ -63,23 +63,36 @@ export function Dashboard() {
         <div>
           <h1>Projects</h1>
           <p className="muted">
-            A project holds design files and the people who can open them.
+            Organize design files and collaborate in real-time with team members.
           </p>
         </div>
+      </div>
+
+      <div className="project-create-card">
+        <div className="pcc-info">
+          <h3>Create New Project</h3>
+          <p className="muted">Enter a title below to create a project workspace</p>
+        </div>
         <form className="inline-create" onSubmit={(e) => void create(e)}>
-          <input
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="New project name"
-            maxLength={60}
-            aria-label="New project name"
-          />
+          <div className="input-wrap">
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="e.g. Design System, Mobile App, Marketing…"
+              maxLength={60}
+              aria-label="New project name"
+            />
+            {!newName.trim() && (
+              <span className="input-hint">Type a project title to enable creation</span>
+            )}
+          </div>
           <button
             className="btn primary"
             type="submit"
             disabled={creating || !newName.trim()}
+            title={!newName.trim() ? "Please enter a project name first" : "Create project"}
           >
-            <IconPlus size={16} /> {creating ? "Creating…" : "New project"}
+            <IconPlus size={16} /> {creating ? "Creating…" : "Create project"}
           </button>
         </form>
       </div>

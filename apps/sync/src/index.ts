@@ -13,6 +13,7 @@ import { log } from "./logger";
 import { PendingConnections } from "./pending-connections";
 import { parseHandshakeToken, resolveAccess } from "./permissions";
 import { TtlCache } from "./ttl-cache";
+import * as Y from "yjs";
 
 interface ConnUser {
   id: string;
@@ -77,8 +78,32 @@ const server = Server.configure({
       fetch: async ({ documentName }) => {
         const roomId = await rooms.get(documentName);
         if (!roomId) return null;
-        const snap = await prisma.docSnapshot.findUnique({ where: { roomId } });
-        return snap ? new Uint8Array(snap.state) : null;
+        const [snap, compaction] = await Promise.all([
+          prisma.docSnapshot.findUnique({ where: { roomId } }),
+          prisma.compactionState.findUnique({ where: { roomId } }),
+        ]);
+
+        const lastId = compaction?.lastAppliedLogId ?? 0n;
+        const logs = await prisma.updateLog.findMany({
+          where: { roomId, id: { gt: lastId } },
+          orderBy: { id: "asc" },
+          select: { update: true },
+        });
+
+        if (logs.length === 0) {
+          return snap ? new Uint8Array(snap.state) : null;
+        }
+
+        const doc = new Y.Doc();
+        try {
+          if (snap) Y.applyUpdate(doc, new Uint8Array(snap.state));
+          for (const l of logs) {
+            Y.applyUpdate(doc, new Uint8Array(l.update));
+          }
+          return Y.encodeStateAsUpdate(doc);
+        } finally {
+          doc.destroy();
+        }
       },
       store: async ({ documentName, state }) => {
         const roomId = await rooms.get(documentName);
@@ -142,9 +167,8 @@ const server = Server.configure({
 
       const doc = instance.documents.get(documentName);
       const established = doc ? doc.getConnectionsCount() : 0;
-      // `- 1` because this socket's own reservation is included in the count.
       if (
-        established + pending.count(documentName) - 1 >=
+        established + pending.count(documentName, socketId) >=
         LIMITS.MAX_CONNECTIONS_PER_ROOM
       ) {
         throw new Error("Room is full");

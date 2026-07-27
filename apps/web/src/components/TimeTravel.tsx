@@ -34,6 +34,7 @@ const noopHandlers: ObjectHandlers = {
   onDragEnd: () => undefined,
   onDblClick: () => undefined,
   onPhysicsGrab: () => undefined,
+  onConnectorStart: () => undefined,
   registerNode: () => undefined,
 };
 
@@ -250,6 +251,7 @@ export function TimeTravel({ slug }: { slug: string }) {
                       obj={o}
                       draggable={false}
                       physicsTool={false}
+                      connectorTool={false}
                       editing={false}
                       handlers={noopHandlers}
                     />

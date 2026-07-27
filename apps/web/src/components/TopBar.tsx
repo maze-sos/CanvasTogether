@@ -8,10 +8,12 @@ import type { CanvasObj } from "../yjs/objects";
 import type { RoomConnection } from "../yjs/room";
 import { exportJSON, exportPNG, exportSVG } from "../export/exporters";
 import { BrandMark } from "./BrandMark";
+import { ThemeToggle } from "./ThemeToggle";
 import {
   IconClock,
   IconExport,
   IconEye,
+  IconFit,
   IconImage,
   IconRedo,
   IconShare,
@@ -40,16 +42,24 @@ function StatusPill() {
           : "Offline";
   const cls =
     conn === "connected" ? "ok" : conn === "connecting" ? "wait" : "off";
-  return <span className={`status-pill ${cls}`}>{label}</span>;
+  return (
+    <span className={`status-pill ${cls}`} title={label}>
+      <span className="status-dot-icon" />
+      <span className="status-label-text">{label}</span>
+    </span>
+  );
 }
 
 export function TopBar({ room, peers, conn, objects, mayEdit }: Props) {
   const followClientId = useStore((s) => s.followClientId);
   const setFollow = useStore((s) => s.setFollow);
+  const setViewport = useStore((s) => s.setViewport);
   const setReplayOpen = useStore((s) => s.setReplayOpen);
   const showToast = useStore((s) => s.showToast);
   const [exportOpen, setExportOpen] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
+  const [menuFor, setMenuFor] = useState<number | null>(null);
+  const avatarsRef = useRef<HTMLDivElement>(null);
   const me = getUser();
 
   // Close the export menu on any outside click.
@@ -61,6 +71,38 @@ export function TopBar({ room, peers, conn, objects, mayEdit }: Props) {
     window.addEventListener("pointerdown", onDown);
     return () => window.removeEventListener("pointerdown", onDown);
   }, [exportOpen]);
+
+  // Close the peer menu on any outside click.
+  useEffect(() => {
+    if (menuFor === null) return;
+    const onDown = (e: PointerEvent) => {
+      if (!avatarsRef.current?.contains(e.target as Node)) setMenuFor(null);
+    };
+    window.addEventListener("pointerdown", onDown);
+    return () => window.removeEventListener("pointerdown", onDown);
+  }, [menuFor]);
+
+  // One-time jump to where a peer currently is — unlike Follow, it doesn't
+  // keep tracking them afterward, so it can't fight an existing follow.
+  const locate = (peer: PeerState) => {
+    if (!peer.viewport) {
+      showToast(
+        `${peer.user?.name ?? "That person"} hasn't shared their view yet`,
+      );
+      setMenuFor(null);
+      return;
+    }
+    setFollow(null);
+    const cx = peer.viewport.x + peer.viewport.w / 2;
+    const cy = peer.viewport.y + peer.viewport.h / 2;
+    const scale = useStore.getState().viewport.scale;
+    setViewport({
+      x: window.innerWidth / 2 - cx * scale,
+      y: window.innerHeight / 2 - cy * scale,
+      scale,
+    });
+    setMenuFor(null);
+  };
 
   const share = async () => {
     try {
@@ -104,36 +146,62 @@ export function TopBar({ room, peers, conn, objects, mayEdit }: Props) {
         )}
       </div>
       <div className="topbar-right">
-        <div className="avatars">
+        <div className="avatars" ref={avatarsRef}>
           {me && (
             <span
               className="avatar me"
               style={{ background: me.color }}
-              title={`${me.username} (you)`}
+              data-tip-down=""
+              data-tip={`${me.username} (you)`}
             >
               {me.username.slice(0, 2).toUpperCase()}
             </span>
           )}
           {peers
             .filter((p) => p.user)
-            .map((p) => (
-              <button
-                key={p.clientId}
-                className={`avatar ${followClientId === p.clientId ? "following" : ""}`}
-                style={{ background: p.user!.color }}
-                aria-pressed={followClientId === p.clientId}
-                title={
-                  followClientId === p.clientId
-                    ? `Stop following ${p.user!.name}`
-                    : `Follow ${p.user!.name}`
-                }
-                onClick={() =>
-                  setFollow(followClientId === p.clientId ? null : p.clientId)
-                }
-              >
-                {p.user!.name.slice(0, 2).toUpperCase()}
-              </button>
-            ))}
+            .map((p) => {
+              const following = followClientId === p.clientId;
+              const open = menuFor === p.clientId;
+              return (
+                <div className="avatar-wrap" key={p.clientId}>
+                  <button
+                    className={`avatar ${following ? "following" : ""}`}
+                    style={{ background: p.user!.color }}
+                    aria-haspopup="menu"
+                    aria-expanded={open}
+                    data-tip-down={open ? undefined : ""}
+                    data-tip={
+                      open
+                        ? undefined
+                        : following
+                          ? `Following ${p.user!.name}`
+                          : p.user!.name
+                    }
+                    onClick={() => setMenuFor(open ? null : p.clientId)}
+                  >
+                    {p.user!.name.slice(0, 2).toUpperCase()}
+                  </button>
+                  {open && (
+                    <div className="avatar-menu" role="menu">
+                      <div className="avatar-menu-name">{p.user!.name}</div>
+                      <button role="menuitem" onClick={() => locate(p)}>
+                        <IconFit size={15} /> Locate
+                      </button>
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          setFollow(following ? null : p.clientId);
+                          setMenuFor(null);
+                        }}
+                      >
+                        <IconEye size={15} />
+                        {following ? "Stop following" : "Follow"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
         </div>
         {mayEdit && (
           <>
@@ -166,14 +234,16 @@ export function TopBar({ room, peers, conn, objects, mayEdit }: Props) {
         >
           <IconClock size={17} />
         </button>
+        <ThemeToggle compact />
         <div className="export-wrap" ref={exportRef}>
           <button
             className="btn"
             onClick={() => setExportOpen((o) => !o)}
             aria-expanded={exportOpen}
             aria-haspopup="menu"
+            title="Export canvas"
           >
-            <IconExport size={16} /> Export
+            <IconExport size={16} /> <span className="btn-label-text">Export</span>
           </button>
           {exportOpen && (
             <div className="export-menu" role="menu">
@@ -189,8 +259,8 @@ export function TopBar({ room, peers, conn, objects, mayEdit }: Props) {
             </div>
           )}
         </div>
-        <button className="btn primary" onClick={() => void share()}>
-          <IconShare size={16} /> Share
+        <button className="btn primary" onClick={() => void share()} title="Share canvas link">
+          <IconShare size={16} /> <span className="btn-label-text">Share</span>
         </button>
       </div>
     </div>

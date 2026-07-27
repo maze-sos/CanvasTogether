@@ -65,6 +65,38 @@ export function usePeers(conn: RoomConnection | null): PeerState[] {
   return peers;
 }
 
+/** Local client's awareness state. */
+export function useLocalState(conn: RoomConnection | null): PeerState | null {
+  const [local, setLocal] = useState<PeerState | null>(null);
+
+  useEffect(() => {
+    if (!conn) return;
+    const awareness = conn.provider.awareness;
+    if (!awareness) return;
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const state = awareness.getLocalState();
+      setLocal(
+        state
+          ? { clientId: awareness.clientID, ...(state as AwarenessState) }
+          : null,
+      );
+    };
+    const onChange = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    awareness.on("change", onChange);
+    read();
+    return () => {
+      awareness.off("change", onChange);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [conn]);
+
+  return local;
+}
+
 /** Throttled setter for one awareness field. */
 export function useAwarenessField(
   conn: RoomConnection | null,

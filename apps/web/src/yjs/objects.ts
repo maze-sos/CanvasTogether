@@ -54,6 +54,7 @@ export function readObject(id: string, m: Y.Map<unknown>): CanvasObj {
     hidden: bool("hidden", false),
     locked: bool("locked", false),
     groupId: (m.get("groupId") as string) ?? "",
+    sectionId: (m.get("sectionId") as string) ?? "",
     opacity: num("opacity", 1),
     brightness: num("brightness", 0),
     contrast: num("contrast", 0),
@@ -63,6 +64,26 @@ export function readObject(id: string, m: Y.Map<unknown>): CanvasObj {
     cropW: num("cropW", 0),
     cropH: num("cropH", 0),
     keepRatio: bool("keepRatio", false),
+    dash: (m.get("dash") as BaseObject["dash"]) ?? OBJECT_DEFAULTS.dash,
+    sides: num("sides", OBJECT_DEFAULTS.sides),
+    starPoints: num("starPoints", OBJECT_DEFAULTS.starPoints),
+    innerRadius: num("innerRadius", OBJECT_DEFAULTS.innerRadius),
+    connectFrom: (m.get("connectFrom") as string) ?? "",
+    connectTo: (m.get("connectTo") as string) ?? "",
+    flip: bool("flip", false),
+    cornerRadius: num("cornerRadius", OBJECT_DEFAULTS.cornerRadius),
+    strokeWidth: num("strokeWidth", OBJECT_DEFAULTS.strokeWidth),
+    shadow: bool("shadow", false),
+    shadowBlur: num("shadowBlur", OBJECT_DEFAULTS.shadowBlur),
+    shadowColor:
+      (m.get("shadowColor") as string) ?? OBJECT_DEFAULTS.shadowColor,
+    bold: bool("bold", false),
+    italic: bool("italic", false),
+    underline: bool("underline", false),
+    fontFamily: (m.get("fontFamily") as string) ?? OBJECT_DEFAULTS.fontFamily,
+    textAlign:
+      (m.get("textAlign") as BaseObject["textAlign"]) ??
+      OBJECT_DEFAULTS.textAlign,
     text: text instanceof Y.Text ? text.toString() : "",
   };
 }

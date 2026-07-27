@@ -10,6 +10,9 @@ export const localOrigin = { local: true };
 export interface RoomConnection {
   doc: Y.Doc;
   objects: Y.Map<Y.Map<unknown>>;
+  /** Comment threads — a top-level map alongside `objects`, same persistence
+   * for free (the sync server snapshots/logs the whole doc, not per-map). */
+  comments: Y.Map<Y.Map<unknown>>;
   provider: HocuspocusProvider;
   persistence: IndexeddbPersistence;
   undo: Y.UndoManager;
@@ -27,6 +30,7 @@ export function connectRoom(
 ): RoomConnection {
   const doc = new Y.Doc();
   const objects = doc.getMap<Y.Map<unknown>>("objects");
+  const comments = doc.getMap<Y.Map<unknown>>("comments");
 
   // Offline-first: local persistence loads instantly; server diff merges on connect.
   const persistence = new IndexeddbPersistence(`rcic-${slug}`, doc);
@@ -70,6 +74,7 @@ export function connectRoom(
   return {
     doc,
     objects,
+    comments,
     provider,
     persistence,
     undo,

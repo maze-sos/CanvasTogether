@@ -82,7 +82,16 @@ export function Settings() {
     <AppShell>
       <div className="page-head">
         <div>
-          <h1>Account</h1>
+          <button
+            type="button"
+            className="btn ghost back-btn"
+            style={{ marginBottom: 12 }}
+            onClick={() => navigate(-1)}
+            title="Return to previous page"
+          >
+            ← Back
+          </button>
+          <h1>Account Settings</h1>
           <p className="muted">{user?.email ?? "No email on this account"}</p>
         </div>
       </div>

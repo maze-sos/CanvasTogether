@@ -58,6 +58,40 @@ export const IconTriangle = (p: IconProps) => (
   </Svg>
 );
 
+export const IconPolygon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3.5 20 9.7 17 19H7L4 9.7Z" />
+  </Svg>
+);
+
+export const IconStar = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3.5 14.5 9.6 21 10.2 16 14.4 17.5 20.7 12 17.2 6.5 20.7 8 14.4 3 10.2 9.5 9.6Z" />
+  </Svg>
+);
+
+export const IconLine = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 19 19 5" />
+    <circle cx={5} cy={19} r={1.6} fill="currentColor" stroke="none" />
+    <circle cx={19} cy={5} r={1.6} fill="currentColor" stroke="none" />
+  </Svg>
+);
+
+export const IconArrow = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 19 19 5M19 5H10M19 5V14" />
+  </Svg>
+);
+
+export const IconConnector = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x={3.5} y={3.5} width={6} height={6} rx={1.5} />
+    <rect x={14.5} y={14.5} width={6} height={6} rx={1.5} />
+    <path d="M9 9 15 15" strokeDasharray="2.5 2.5" />
+  </Svg>
+);
+
 export const IconText = (p: IconProps) => (
   <Svg {...p}>
     <path d="M5 7V5h14v2M12 5v14m-3 0h6" />
@@ -351,5 +385,113 @@ export const IconRotateHandle = (p: IconProps) => (
   <Svg {...p}>
     <path d="M20 12a8 8 0 1 1-2.6-5.9" />
     <path d="M20.5 4v4.5H16" />
+  </Svg>
+);
+
+export const IconBold = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6.5 4h6a3.5 3.5 0 0 1 0 7h-6Zm0 7h7a3.5 3.5 0 0 1 0 7h-7Z" />
+  </Svg>
+);
+
+export const IconItalic = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M11 4h6M7 20h6M14 4 10 20" />
+  </Svg>
+);
+
+export const IconUnderline = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6 4v7a6 6 0 0 0 12 0V4M5 20h14" />
+  </Svg>
+);
+
+export const IconAlignLeft = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 6h16M4 12h10M4 18h13" />
+  </Svg>
+);
+
+export const IconAlignCenter = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 6h16M7 12h10M5.5 18h13" />
+  </Svg>
+);
+
+export const IconAlignRight = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 6h16M10 12h10M7 18h13" />
+  </Svg>
+);
+
+export const IconThought = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 6.5h16v9H10.5L6 19v-3.5H4Z" />
+    <circle cx={9} cy={11} r={0.9} fill="currentColor" stroke="none" />
+    <circle cx={12} cy={11} r={0.9} fill="currentColor" stroke="none" />
+    <circle cx={15} cy={11} r={0.9} fill="currentColor" stroke="none" />
+  </Svg>
+);
+
+export const IconComment = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 5.5h16v10.5H9l-4 3.5v-3.5H4Z" />
+  </Svg>
+);
+
+export const IconAt = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx={12} cy={12} r={4} />
+    <path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-4 7.5" />
+  </Svg>
+);
+
+// Object-alignment icons: a guide line with two rects aligned to it —
+// distinct from the text-paragraph IconAlign* set above.
+export const IconAlignObjLeft = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 3v18" />
+    <rect x={7} y={5} width={7} height={5} />
+    <rect x={7} y={14} width={11} height={5} />
+  </Svg>
+);
+
+export const IconAlignObjCenterH = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3v18" />
+    <rect x={8.5} y={5} width={7} height={5} />
+    <rect x={6.5} y={14} width={11} height={5} />
+  </Svg>
+);
+
+export const IconAlignObjRight = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M20 3v18" />
+    <rect x={9} y={5} width={7} height={5} />
+    <rect x={5} y={14} width={11} height={5} />
+  </Svg>
+);
+
+export const IconAlignObjTop = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 4h18" />
+    <rect x={5} y={7} width={5} height={7} />
+    <rect x={14} y={7} width={5} height={11} />
+  </Svg>
+);
+
+export const IconAlignObjMiddleV = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 12h18" />
+    <rect x={5} y={8.5} width={5} height={7} />
+    <rect x={14} y={6.5} width={5} height={11} />
+  </Svg>
+);
+
+export const IconAlignObjBottom = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 20h18" />
+    <rect x={5} y={9} width={5} height={7} />
+    <rect x={14} y={5} width={5} height={11} />
   </Svg>
 );

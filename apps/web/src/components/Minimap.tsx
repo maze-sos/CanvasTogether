@@ -4,7 +4,7 @@ import { contentBounds } from "../canvas/geometry";
 import type { PeerState } from "../yjs/hooks";
 import type { CanvasObj } from "../yjs/objects";
 
-const W = 220;
+const W = 230;
 const H = 150;
 
 interface Props {

@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import {
   pickMimeForRecorder,
   uploadAudioBlob,
@@ -9,17 +9,25 @@ import { toWorld, useStore, type Tool } from "../store";
 import { createObject } from "../yjs/objects";
 import type { RoomConnection } from "../yjs/room";
 import {
+  IconArrow,
+  IconComment,
+  IconConnector,
   IconEllipse,
   IconForce,
   IconImage,
+  IconLayers,
+  IconLine,
   IconMic,
   IconPan,
   IconPhysics,
+  IconPolygon,
   IconRect,
   IconSelect,
+  IconStar,
   IconSticky,
   IconStop,
   IconText,
+  IconThought,
   IconTriangle,
 } from "./icons";
 
@@ -28,14 +36,36 @@ const TOOLS: Array<{
   Icon: ComponentType<{ size?: number }>;
   label: string;
   key?: string;
+  /** Tools with a variant picker — clicking opens the flyout instead of drawing immediately. */
+  flyout?: "line" | "polygon" | "star";
 }> = [
   { id: "select", Icon: IconSelect, label: "Select / move", key: "V" },
   { id: "pan", Icon: IconPan, label: "Pan", key: "H" },
   { id: "rect", Icon: IconRect, label: "Rectangle", key: "R" },
   { id: "ellipse", Icon: IconEllipse, label: "Ellipse", key: "O" },
   { id: "triangle", Icon: IconTriangle, label: "Triangle" },
+  {
+    id: "polygon",
+    Icon: IconPolygon,
+    label: "Polygon — pick side count",
+    flyout: "polygon",
+  },
+  {
+    id: "star",
+    Icon: IconStar,
+    label: "Star — pick point count",
+    flyout: "star",
+  },
+  {
+    id: "line",
+    Icon: IconLine,
+    label: "Line — straight or connector",
+    flyout: "line",
+  },
+  { id: "arrow", Icon: IconArrow, label: "Arrow" },
   { id: "text", Icon: IconText, label: "Text", key: "T" },
   { id: "sticky", Icon: IconSticky, label: "Sticky note", key: "S" },
+  { id: "section", Icon: IconLayers, label: "Section (container)", key: "N" },
   { id: "physics", Icon: IconPhysics, label: "Throw (physics)", key: "P" },
   {
     id: "force",
@@ -43,7 +73,19 @@ const TOOLS: Array<{
     label: "Attract — hold Shift to repel",
     key: "F",
   },
+  {
+    id: "thought",
+    Icon: IconThought,
+    label: "Post a thought — visible near your cursor for a minute",
+  },
+  {
+    id: "comment",
+    Icon: IconComment,
+    label: "Comment — click the canvas to pin one",
+  },
 ];
+
+const SIDE_COUNTS = [3, 4, 5, 6, 8, 10, 12];
 
 interface Props {
   conn: RoomConnection;
@@ -55,6 +97,8 @@ interface Props {
 export function Toolbar({ conn, slug, shareToken }: Props) {
   const tool = useStore((s) => s.tool);
   const setTool = useStore((s) => s.setTool);
+  const pendingShape = useStore((s) => s.pendingShape);
+  const setPendingShape = useStore((s) => s.setPendingShape);
   const viewport = useStore((s) => s.viewport);
   const showToast = useStore((s) => s.showToast);
   const setSelection = useStore((s) => s.setSelection);
@@ -62,6 +106,19 @@ export function Toolbar({ conn, slug, shareToken }: Props) {
   const [recording, setRecording] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
+  const [flyoutOpen, setFlyoutOpen] = useState<
+    "line" | "polygon" | "star" | null
+  >(null);
+  const toolsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!flyoutOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!toolsRef.current?.contains(e.target as Node)) setFlyoutOpen(null);
+    };
+    window.addEventListener("pointerdown", onDown);
+    return () => window.removeEventListener("pointerdown", onDown);
+  }, [flyoutOpen]);
 
   const viewportCenter = () => {
     return toWorld(viewport, window.innerWidth / 2, window.innerHeight / 2);
@@ -80,6 +137,7 @@ export function Toolbar({ conn, slug, shareToken }: Props) {
         y: c.y - (h * scale) / 2,
         w: Math.round(w * scale),
         h: Math.round(h * scale),
+        cornerRadius: 0,
         createdBy: getUser()?.id ?? "",
       });
       if (id) setSelection([id]);
@@ -139,19 +197,118 @@ export function Toolbar({ conn, slug, shareToken }: Props) {
   };
 
   return (
-    <div className="toolbar" role="toolbar" aria-label="Canvas tools">
-      {TOOLS.map(({ id, Icon, label, key }) => (
-        <button
-          key={id}
-          className={`tool-btn ${tool === id ? "active" : ""}`}
-          data-tip={label}
-          aria-label={label}
-          onClick={() => setTool(id)}
-        >
-          <Icon size={19} />
-          {key && <span className="tool-key">{key}</span>}
-        </button>
-      ))}
+    <div
+      className="toolbar"
+      role="toolbar"
+      aria-label="Canvas tools"
+      ref={toolsRef}
+    >
+      {TOOLS.map(({ id, Icon, label, key, flyout }) => {
+        const active = tool === id || (id === "line" && tool === "connector");
+        return (
+          <div className="tool-wrap" key={id}>
+            <button
+              className={`tool-btn ${active ? "active" : ""}`}
+              data-tip={label}
+              aria-label={label}
+              aria-haspopup={flyout ? "menu" : undefined}
+              aria-expanded={flyout ? flyoutOpen === flyout : undefined}
+              onClick={() => {
+                if (flyout) {
+                  setFlyoutOpen(flyoutOpen === flyout ? null : flyout);
+                } else {
+                  setTool(id);
+                }
+              }}
+            >
+              <Icon size={19} />
+              {key && <span className="tool-key">{key}</span>}
+              {flyout && <span className="tool-flyout-dot" />}
+            </button>
+            {flyout === "line" && flyoutOpen === "line" && (
+              <div className="tool-flyout" role="menu">
+                <button
+                  role="menuitem"
+                  className={tool === "line" ? "active" : ""}
+                  onClick={() => {
+                    setPendingShape({ dash: "solid" });
+                    setTool("line");
+                    setFlyoutOpen(null);
+                  }}
+                >
+                  <IconLine size={16} /> Straight — solid
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setPendingShape({ dash: "dashed" });
+                    setTool("line");
+                    setFlyoutOpen(null);
+                  }}
+                >
+                  <IconLine size={16} /> Straight — dashed
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setPendingShape({ dash: "dotted" });
+                    setTool("line");
+                    setFlyoutOpen(null);
+                  }}
+                >
+                  <IconLine size={16} /> Straight — dotted
+                </button>
+                <div className="menu-sep" />
+                <button
+                  role="menuitem"
+                  className={tool === "connector" ? "active" : ""}
+                  onClick={() => {
+                    setTool("connector");
+                    setFlyoutOpen(null);
+                  }}
+                >
+                  <IconConnector size={16} /> Connector — drag between two
+                  objects
+                </button>
+              </div>
+            )}
+            {(flyout === "polygon" || flyout === "star") &&
+              flyoutOpen === flyout && (
+                <div className="tool-flyout tool-flyout-steps" role="menu">
+                  <div className="tool-flyout-label">
+                    {flyout === "polygon" ? "Sides" : "Points"}
+                  </div>
+                  <div className="tool-flyout-pills">
+                    {SIDE_COUNTS.map((n) => (
+                      <button
+                        key={n}
+                        role="menuitem"
+                        className={
+                          (flyout === "polygon"
+                            ? pendingShape.sides
+                            : pendingShape.starPoints) === n
+                            ? "active"
+                            : ""
+                        }
+                        onClick={() => {
+                          setPendingShape(
+                            flyout === "polygon"
+                              ? { sides: n }
+                              : { starPoints: n },
+                          );
+                          setTool(flyout);
+                          setFlyoutOpen(null);
+                        }}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+          </div>
+        );
+      })}
       <div className="toolbar-sep" />
       <button
         className="tool-btn"

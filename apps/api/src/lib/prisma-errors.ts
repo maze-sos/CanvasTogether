@@ -8,7 +8,17 @@ import { UnauthorizedException } from "@nestjs/common";
  * 401 and tells the client to re-authenticate instead of retrying.
  */
 export function rejectUnknownActor(err: unknown): never {
-  if ((err as { code?: string }).code === "P2003") {
+  const code = (err as { code?: string })?.code;
+  const meta = (err as { meta?: { field_name?: string } })?.meta;
+  const field = meta?.field_name ?? String(err);
+  if (
+    code === "P2003" &&
+    (field.includes("User") ||
+      field.includes("actor") ||
+      field.includes("uploader") ||
+      field.includes("createdById") ||
+      field.includes("ownerId"))
+  ) {
     throw new UnauthorizedException("Session no longer valid — sign in again");
   }
   throw err;

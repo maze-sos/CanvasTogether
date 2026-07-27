@@ -1,3 +1,4 @@
+import type { DashStyle } from "@rcic/shared";
 import { create } from "zustand";
 
 /**
@@ -17,12 +18,20 @@ export type Tool =
   | "rect"
   | "ellipse"
   | "triangle"
+  | "polygon"
+  | "star"
+  | "line"
+  | "connector"
+  | "arrow"
   | "text"
   | "sticky"
   | "image"
   | "audio"
   | "physics"
-  | "force";
+  | "force"
+  | "section"
+  | "thought"
+  | "comment";
 
 export interface Viewport {
   x: number; // stage offset (screen px)
@@ -38,6 +47,14 @@ interface PhysicsOverride {
   r: number;
 }
 
+/** Config picked from a toolbar flyout, applied when the next shape of that
+ * kind is drawn — e.g. picking "Dashed" in the line flyout, then drawing. */
+export interface PendingShape {
+  dash: DashStyle;
+  sides: number;
+  starPoints: number;
+}
+
 interface UIState {
   tool: Tool;
   viewport: Viewport;
@@ -49,8 +66,15 @@ interface UIState {
   physicsOverrides: Record<string, PhysicsOverride>;
   toast: Toast | null;
   replayOpen: boolean;
+  pendingShape: PendingShape;
+  /** World position clicked with the comment tool, awaiting the composer to
+   * either post (creating the comment there) or cancel. */
+  pendingCommentAt: { x: number; y: number } | null;
+  commentsPanelOpen: boolean;
+  openCommentId: string | null;
 
   setTool: (t: Tool) => void;
+  setPendingShape: (p: Partial<PendingShape>) => void;
   setViewport: (v: Viewport) => void;
   setSelection: (ids: string[]) => void;
   setEditingId: (id: string | null) => void;
@@ -60,6 +84,9 @@ interface UIState {
   setPhysicsOverrides: (o: Record<string, PhysicsOverride>) => void;
   showToast: (msg: string, kind?: ToastKind) => void;
   setReplayOpen: (open: boolean) => void;
+  setPendingCommentAt: (p: { x: number; y: number } | null) => void;
+  setCommentsPanelOpen: (open: boolean) => void;
+  setOpenCommentId: (id: string | null) => void;
 }
 
 /**
@@ -88,6 +115,10 @@ export const useStore = create<UIState>((set) => ({
   physicsOverrides: {},
   toast: null,
   replayOpen: false,
+  pendingShape: { dash: "solid", sides: 5, starPoints: 5 },
+  pendingCommentAt: null,
+  commentsPanelOpen: false,
+  openCommentId: null,
 
   setTool: (tool) => set({ tool, editingId: null }),
   setViewport: (viewport) => set({ viewport }),
@@ -98,6 +129,11 @@ export const useStore = create<UIState>((set) => ({
   setFollow: (followClientId) => set({ followClientId }),
   setPhysicsOverrides: (physicsOverrides) => set({ physicsOverrides }),
   setReplayOpen: (replayOpen) => set({ replayOpen }),
+  setPendingShape: (p) =>
+    set((s) => ({ pendingShape: { ...s.pendingShape, ...p } })),
+  setPendingCommentAt: (pendingCommentAt) => set({ pendingCommentAt }),
+  setCommentsPanelOpen: (commentsPanelOpen) => set({ commentsPanelOpen }),
+  setOpenCommentId: (openCommentId) => set({ openCommentId }),
   showToast: (message: string, kind: ToastKind = "info") => {
     if (toastTimer) clearTimeout(toastTimer);
     set({ toast: { id: ++toastSeq, message, kind } });

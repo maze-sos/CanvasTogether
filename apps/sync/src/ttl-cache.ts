@@ -27,6 +27,7 @@ interface Entry {
 
 export class TtlCache {
   private readonly entries = new Map<string, Entry>();
+  private readonly inFlight = new Map<string, Promise<string | null>>();
   private readonly hitTtlMs: number;
   private readonly missTtlMs: number;
   private readonly maxEntries: number;
@@ -52,7 +53,15 @@ export class TtlCache {
     if (cached && cached.expiresAt > now) return cached.value;
     if (cached) this.entries.delete(key);
 
-    const value = await this.lookup(key);
+    let pending = this.inFlight.get(key);
+    if (!pending) {
+      pending = this.lookup(key).finally(() => {
+        this.inFlight.delete(key);
+      });
+      this.inFlight.set(key, pending);
+    }
+
+    const value = await pending;
     this.store(key, value, now);
     return value;
   }

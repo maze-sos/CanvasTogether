@@ -1,83 +1,116 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import type { AuthUser } from "@rcic/shared";
 import { getUser, logout, onSessionChange } from "../lib/session";
 import { BrandMark } from "./BrandMark";
-import { IconLogout, IconSettings } from "./icons";
+import { IconFolder, IconLogout, IconSettings, IconFile } from "./icons";
 
 /**
- * Chrome for the signed-in pages (dashboard, project, settings). The canvas
- * deliberately does not use this — it has its own edge-to-edge chrome.
+ * Chrome for the signed-in pages (dashboard, project, settings, tutorials).
+ * Features a persistent desktop sidebar with active tab highlighting.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState<AuthUser | null>(getUser);
-  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => onSessionChange(setUser), []);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest(".account-menu-wrap")) {
-        setMenuOpen(false);
-      }
-    };
-    window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
-  }, [menuOpen]);
 
   const signOut = async () => {
     await logout();
     navigate("/", { replace: true });
   };
 
-  return (
-    <div className="app-shell">
-      <header className="app-bar">
-        <Link to="/dashboard" className="app-bar-brand" aria-label="Dashboard">
-          <BrandMark size={26} />
-        </Link>
+  const isProjectsActive =
+    location.pathname === "/dashboard" || location.pathname.startsWith("/p/");
+  const isTutorialsActive = location.pathname === "/tutorials";
+  const isSettingsActive = location.pathname === "/settings";
 
-        <div className="account-menu-wrap">
-          <button
-            className="account-trigger"
-            onClick={() => setMenuOpen((o) => !o)}
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
+  return (
+    <div className="app-shell-container">
+      <aside className="app-sidebar">
+        <div className="app-sidebar-header">
+          <Link to="/dashboard" className="app-sidebar-logo" aria-label="Dashboard">
+            <BrandMark size={28} />
+            <span className="brand-title">CanvasTogether</span>
+          </Link>
+        </div>
+
+        <nav className="app-sidebar-nav">
+          <NavLink
+            to="/dashboard"
+            className={`sidebar-item ${isProjectsActive ? "active" : ""}`}
           >
+            <IconFolder size={18} />
+            <span>Projects</span>
+          </NavLink>
+          <NavLink
+            to="/tutorials"
+            className={`sidebar-item ${isTutorialsActive ? "active" : ""}`}
+          >
+            <IconFile size={18} />
+            <span>Tutorials</span>
+          </NavLink>
+          <NavLink
+            to="/settings"
+            className={`sidebar-item ${isSettingsActive ? "active" : ""}`}
+          >
+            <IconSettings size={18} />
+            <span>Account Settings</span>
+          </NavLink>
+        </nav>
+
+        <div className="app-sidebar-footer">
+          <div className="account-user-card">
             <span
               className="avatar"
               style={{ background: user?.color ?? "var(--accent)" }}
-              aria-hidden
             >
               {(user?.username ?? "?").slice(0, 2).toUpperCase()}
             </span>
-            <span className="account-name">{user?.username ?? "Account"}</span>
-          </button>
-
-          {menuOpen && (
-            <div className="account-menu" role="menu">
-              <div className="account-menu-head">
-                <b>{user?.username}</b>
-                <span className="muted">{user?.email ?? "Guest session"}</span>
-              </div>
-              <Link
-                to="/settings"
-                role="menuitem"
-                onClick={() => setMenuOpen(false)}
-              >
-                <IconSettings size={15} /> Account settings
-              </Link>
-              <button role="menuitem" onClick={() => void signOut()}>
-                <IconLogout size={15} /> Sign out
-              </button>
+            <div className="user-info">
+              <span className="user-name">{user?.username ?? "Account"}</span>
+              <span className="user-email">{user?.email ?? "Guest session"}</span>
             </div>
-          )}
+            <button
+              className="btn icon-only ghost"
+              title="Sign out"
+              onClick={() => void signOut()}
+            >
+              <IconLogout size={16} />
+            </button>
+          </div>
         </div>
-      </header>
+      </aside>
 
-      <main className="app-main">{children}</main>
+      <div className="app-body">
+        <header className="mobile-app-bar">
+          <Link to="/dashboard" className="app-bar-brand">
+            <BrandMark size={24} />
+          </Link>
+          <div className="mobile-nav-links">
+            <Link
+              to="/dashboard"
+              className={isProjectsActive ? "active" : ""}
+            >
+              Projects
+            </Link>
+            <Link
+              to="/tutorials"
+              className={isTutorialsActive ? "active" : ""}
+            >
+              Tutorials
+            </Link>
+            <Link
+              to="/settings"
+              className={isSettingsActive ? "active" : ""}
+            >
+              Account
+            </Link>
+          </div>
+        </header>
+        <main className="app-main">{children}</main>
+      </div>
     </div>
   );
 }

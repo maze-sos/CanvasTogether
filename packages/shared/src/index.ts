@@ -186,8 +186,23 @@ export interface HistoryResponse {
  * write a last-write-wins scalar per member.
  */
 export type ObjectType =
-  "shape" | "text" | "sticky" | "image" | "audio" | "group";
-export type ShapeKind = "rect" | "ellipse" | "triangle";
+  | "shape"
+  | "text"
+  | "sticky"
+  | "image"
+  | "audio"
+  | "group"
+  | "section";
+export type ShapeKind =
+  | "rect"
+  | "ellipse"
+  | "triangle"
+  | "line"
+  | "arrow"
+  | "polygon"
+  | "star";
+
+export type DashStyle = "solid" | "dashed" | "dotted";
 
 export interface BaseObject {
   id: string;
@@ -213,6 +228,10 @@ export interface BaseObject {
   locked: boolean;
   /** Id of the `group` object this belongs to, or "" when ungrouped. */
   groupId: string;
+  /** Id of the `section` object this sits inside, or "" for none — dropping
+   * an object over a section assigns it, so dragging the section carries the
+   * object along like a lightweight frame. */
+  sectionId: string;
   /** Image adjustments; all no-ops at their defaults. */
   opacity: number;
   brightness: number;
@@ -225,6 +244,36 @@ export interface BaseObject {
   cropH: number;
   /** Locks the aspect ratio while resizing. */
   keepRatio: boolean;
+  /** Stroke style for shapes/lines. */
+  dash: DashStyle;
+  /** Polygon side count (shape="polygon"). */
+  sides: number;
+  /** Star point count (shape="star"). */
+  starPoints: number;
+  /** Star inner radius as a ratio (0-1) of the outer radius (shape="star"). */
+  innerRadius: number;
+  /** Connector line endpoints: object ids to snap to and re-route from/to live. "" = not a connector. */
+  connectFrom: string;
+  connectTo: string;
+  /** Which diagonal of the bounding box a line/arrow spans — x,y,w,h alone
+   * only capture the box, not which way it was dragged. */
+  flip: boolean;
+  /** Corner rounding, in px (rect/sticky/image). */
+  cornerRadius: number;
+  /** Outline thickness for shapes/lines. */
+  strokeWidth: number;
+  /** Drop shadow, off by default (sticky notes keep their own fixed shadow
+   * regardless — this is for everything else). */
+  shadow: boolean;
+  shadowBlur: number;
+  shadowColor: string;
+  /** Whole-object text formatting (text/sticky) — applies to the entire box,
+   * not per-character runs. */
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  fontFamily: string;
+  textAlign: "left" | "center" | "right";
   // text content is a Y.Text — represented as plain string in snapshots/exports
   text?: string;
 }
@@ -246,6 +295,7 @@ export const OBJECT_DEFAULTS: Omit<BaseObject, "id" | "type" | "createdBy"> = {
   hidden: false,
   locked: false,
   groupId: "",
+  sectionId: "",
   opacity: 1,
   brightness: 0,
   contrast: 0,
@@ -255,6 +305,23 @@ export const OBJECT_DEFAULTS: Omit<BaseObject, "id" | "type" | "createdBy"> = {
   cropW: 0,
   cropH: 0,
   keepRatio: false,
+  dash: "solid",
+  sides: 5,
+  starPoints: 5,
+  innerRadius: 0.5,
+  connectFrom: "",
+  connectTo: "",
+  flip: false,
+  cornerRadius: 6,
+  strokeWidth: 2,
+  shadow: false,
+  shadowBlur: 12,
+  shadowColor: "#000000",
+  bold: false,
+  italic: false,
+  underline: false,
+  fontFamily: "Outfit",
+  textAlign: "left",
 };
 
 /** Fallback label when an object has no author-given name. */
@@ -264,11 +331,22 @@ export function defaultObjectName(
 ): string {
   switch (type) {
     case "shape":
-      return shape === "ellipse"
-        ? "Ellipse"
-        : shape === "triangle"
-          ? "Triangle"
-          : "Rectangle";
+      switch (shape) {
+        case "ellipse":
+          return "Ellipse";
+        case "triangle":
+          return "Triangle";
+        case "line":
+          return "Line";
+        case "arrow":
+          return "Arrow";
+        case "polygon":
+          return "Polygon";
+        case "star":
+          return "Star";
+        default:
+          return "Rectangle";
+      }
     case "text":
       return "Text";
     case "sticky":
@@ -279,6 +357,8 @@ export function defaultObjectName(
       return "Voice note";
     case "group":
       return "Group";
+    case "section":
+      return "Section";
   }
 }
 
@@ -314,6 +394,8 @@ export interface TransformDelta {
   w: number;
   h: number;
   r: number;
+  /** In-flight corner-radius drag, only set while that gesture is live. */
+  cr?: number;
 }
 
 export interface AwarenessState {
@@ -333,6 +415,9 @@ export interface AwarenessState {
   xf?: Record<string, TransformDelta>;
   /** What this client has selected, so peers can see it. */
   selection?: string[];
+  /** A short ephemeral note posted near this client's cursor — fades ~1 min
+   * after posting, checked client-side against postedAt. Never persisted. */
+  thought?: { text: string; postedAt: number };
 }
 
 // ---------------------------------------------------------------------------

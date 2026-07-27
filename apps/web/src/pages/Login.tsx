@@ -31,8 +31,20 @@ export function Login() {
 
   return (
     <div className="auth-screen">
+      <div className="auth-nav">
+        <button
+          type="button"
+          className="btn ghost back-btn"
+          onClick={() => navigate(-1)}
+          title="Return to previous page"
+        >
+          ← Back
+        </button>
+      </div>
       <form className="auth-card" onSubmit={(e) => void submit(e)}>
-        <BrandMark size={34} />
+        <Link to="/" title="Go to home" className="auth-logo-link">
+          <BrandMark size={34} />
+        </Link>
         <h1>Welcome back</h1>
         <p className="muted">Sign in to reach your projects and files.</p>
 

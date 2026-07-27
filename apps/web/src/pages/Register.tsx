@@ -34,8 +34,20 @@ export function Register() {
 
   return (
     <div className="auth-screen">
+      <div className="auth-nav">
+        <button
+          type="button"
+          className="btn ghost back-btn"
+          onClick={() => navigate(-1)}
+          title="Return to previous page"
+        >
+          ← Back
+        </button>
+      </div>
       <form className="auth-card" onSubmit={(e) => void submit(e)}>
-        <BrandMark size={34} />
+        <Link to="/" title="Go to home" className="auth-logo-link">
+          <BrandMark size={34} />
+        </Link>
         <h1>Create your account</h1>
         <p className="muted">
           Projects, files and shared canvases — free while it&apos;s in the

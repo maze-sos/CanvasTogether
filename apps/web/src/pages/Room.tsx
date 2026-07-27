@@ -22,16 +22,24 @@ import { ShortcutSheet } from "../components/ShortcutSheet";
 import { StylePanel } from "../components/StylePanel";
 import { Toaster } from "../components/Toaster";
 import { Toolbar } from "../components/Toolbar";
+import { ThoughtComposer } from "../components/ThoughtComposer";
+import { CommentsPanel } from "../components/CommentsPanel";
 import { TopBar } from "../components/TopBar";
 import { UsernameModal } from "../components/UsernameModal";
 import { ZoomControls } from "../components/ZoomControls";
 import { api } from "../lib/api";
 import { uploadImageFile } from "../lib/media";
 import { getUser, hasSession } from "../lib/session";
-import { lockTheme } from "../lib/theme";
+
 import { PhysicsController } from "../physics/engine";
 import { toWorld, useStore, visibleWorldBounds } from "../store";
-import { useAwarenessField, useObjects, usePeers } from "../yjs/hooks";
+import {
+  useAwarenessField,
+  useLocalState,
+  useObjects,
+  usePeers,
+} from "../yjs/hooks";
+import { useComments } from "../yjs/comments";
 import {
   createObject,
   deleteObjects,
@@ -90,10 +98,8 @@ export function Room() {
   // around a light board erases the boundary between the two.
   useEffect(() => {
     document.body.dataset.locked = "true";
-    const unlockTheme = lockTheme("dark");
     return () => {
       delete document.body.dataset.locked;
-      unlockTheme();
     };
   }, []);
 
@@ -135,7 +141,9 @@ export function Room() {
   }, [room?.slug, shareToken]);
 
   const objects = useObjects(conn?.objects ?? null);
+  const comments = useComments(conn?.comments ?? null);
   const peers = usePeers(conn);
+  const localState = useLocalState(conn);
 
   // First visit only, and only once the canvas chrome exists to point at.
   useEffect(() => {
@@ -197,12 +205,15 @@ export function Room() {
   }, [physics, peers]);
 
   // --- awareness broadcasting -------------------------------------------
-  const sendCursor = useAwarenessField(conn, "cursor", 30);
+  const sendCursor = useAwarenessField(conn, "cursor", 60);
   const sendViewport = useAwarenessField(conn, "viewport", 10);
-  // In-flight resize/rotate. 30Hz matches cursors: fast enough to read as
-  // continuous, and it never touches the document.
-  const sendTransform = useAwarenessField(conn, "xf", 30);
+  // In-flight drag/resize/rotate. 60Hz matches cursors: fast enough that a
+  // quick gesture doesn't visibly outrun the pointer that's driving it, and
+  // it never touches the document.
+  const sendTransform = useAwarenessField(conn, "xf", 60);
   const sendSelection = useAwarenessField(conn, "selection", 10);
+  // One-shot per post, not a stream — the throttle just guards against spam-clicking Enter.
+  const sendThought = useAwarenessField(conn, "thought", 2);
 
   useEffect(() => {
     const b: ViewportBounds = visibleWorldBounds(
@@ -375,6 +386,7 @@ export function Room() {
           y: w.y - (ih * scale) / 2,
           w: Math.round(iw * scale),
           h: Math.round(ih * scale),
+          cornerRadius: 0,
           createdBy: getUser()?.id ?? "",
         });
         if (id) setSelection([id]);
@@ -429,7 +441,9 @@ export function Room() {
         <CanvasStage
           conn={conn}
           objects={objects}
+          comments={comments}
           peers={peers}
+          localState={localState}
           physics={physics}
           onCursorMove={(pos) => sendCursor(pos)}
           onTransformPreview={(deltas) => sendTransform(deltas)}
@@ -446,7 +460,19 @@ export function Room() {
         mayEdit={mayEdit}
       />
       {mayEdit && <Toolbar conn={conn} slug={slug} shareToken={shareToken} />}
+      {mayEdit && (
+        <ThoughtComposer
+          onPost={(text) => sendThought({ text, postedAt: Date.now() })}
+        />
+      )}
       <LayersPanel conn={conn} objects={objects} readOnly={!mayEdit} />
+      <CommentsPanel
+        conn={conn}
+        comments={comments}
+        room={room}
+        peers={peers}
+        mayEdit={mayEdit}
+      />
       {showShortcuts && (
         <ShortcutSheet onClose={() => setShowShortcuts(false)} />
       )}

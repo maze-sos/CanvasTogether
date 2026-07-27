@@ -246,10 +246,21 @@ export class AuthService {
     if (!user) throw new UnauthorizedException("Account no longer exists");
 
     const issued = await this.issueSession(user);
-    await prisma.refreshToken.update({
-      where: { id: stored.id },
+    const result = await prisma.refreshToken.updateMany({
+      where: { id: stored.id, revokedAt: null },
       data: { revokedAt: new Date(), replacedById: issued.refreshTokenId },
     });
+
+    if (result.count === 0) {
+      // Clean up the unused session we just generated
+      await prisma.refreshToken.update({
+        where: { id: issued.refreshTokenId },
+        data: { revokedAt: new Date() },
+      }).catch(() => undefined);
+      throw new UnauthorizedException(
+        "A concurrent refresh request is already processing — please retry",
+      );
+    }
     return issued.response;
   }
 

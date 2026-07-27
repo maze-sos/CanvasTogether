@@ -16,17 +16,22 @@ import type { RoomConnection } from "../yjs/room";
 import { getUser } from "../lib/session";
 import { useStore } from "../store";
 import {
+  IconArrow,
   IconAudioNote,
   IconChevronDown,
   IconChevronRight,
+  IconConnector,
   IconEllipse,
   IconEye,
   IconEyeOff,
   IconGroup,
   IconImage,
   IconLayers,
+  IconLine,
   IconLock,
+  IconPolygon,
   IconRect,
+  IconStar,
   IconSticky,
   IconText,
   IconTrash,
@@ -50,6 +55,8 @@ interface Row {
 function TypeIcon({ obj }: { obj: CanvasObj }) {
   const size = 14;
   switch (obj.type) {
+    case "section":
+      return <IconLayers size={size} />;
     case "group":
       return <IconGroup size={size} />;
     case "sticky":
@@ -61,13 +68,26 @@ function TypeIcon({ obj }: { obj: CanvasObj }) {
     case "audio":
       return <IconAudioNote size={size} />;
     default:
-      return obj.shape === "ellipse" ? (
-        <IconEllipse size={size} />
-      ) : obj.shape === "triangle" ? (
-        <IconTriangle size={size} />
-      ) : (
-        <IconRect size={size} />
-      );
+      switch (obj.shape) {
+        case "ellipse":
+          return <IconEllipse size={size} />;
+        case "triangle":
+          return <IconTriangle size={size} />;
+        case "polygon":
+          return <IconPolygon size={size} />;
+        case "star":
+          return <IconStar size={size} />;
+        case "arrow":
+          return <IconArrow size={size} />;
+        case "line":
+          return obj.connectTo ? (
+            <IconConnector size={size} />
+          ) : (
+            <IconLine size={size} />
+          );
+        default:
+          return <IconRect size={size} />;
+      }
   }
 }
 

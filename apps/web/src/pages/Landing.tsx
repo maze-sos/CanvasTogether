@@ -206,24 +206,107 @@ export function Landing() {
           </div>
         </section>
 
-        {recent.length > 0 && (
-          <section className="section recent-section">
-            <h2 className="section-title">Jump back in</h2>
-            <ul className="file-list">
-              {recent.map((r) => (
-                <li key={r.slug}>
-                  <Link to={`/f/${r.slug}`} className="file-row">
-                    <IconFile size={16} />
-                    <span className="file-row-name">{r.name}</span>
-                    <span className="muted">
-                      {new Date(r.ts).toLocaleDateString()}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <section className="section recent-section">
+          <h2 className="section-title">Explore demo & test canvases</h2>
+          <p
+            className="section-lede muted"
+            style={{
+              marginTop: "-0.5rem",
+              marginBottom: "1.25rem",
+              maxWidth: "700px",
+            }}
+          >
+            These rooms are standalone public test canvases (created without a
+            project workspace). Anyone with the link can edit. To create private
+            design files and manage team permissions, please{" "}
+            <Link to="/register" style={{ textDecoration: "underline" }}>
+              create an account
+            </Link>{" "}
+            and start a project.
+          </p>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+              gap: "10px",
+              marginBottom: recent.length > 0 ? "1.5rem" : "0",
+            }}
+          >
+            <Link to="/f/demo" className="file-row">
+              <span style={{ fontSize: "1.2rem" }}>✨</span>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  minWidth: 0,
+                  flex: 1,
+                }}
+              >
+                <span className="file-row-name" style={{ fontWeight: 600 }}>
+                  Shared Showcase Demo
+                </span>
+                <span
+                  className="muted"
+                  style={{ whiteSpace: "normal", fontSize: "12px" }}
+                >
+                  Interactive onboarding room with sticky notes & physics
+                </span>
+              </div>
+            </Link>
+            <Link to="/f/perf-150" className="file-row">
+              <span style={{ fontSize: "1.2rem" }}>⚡</span>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  minWidth: 0,
+                  flex: 1,
+                }}
+              >
+                <span className="file-row-name" style={{ fontWeight: 600 }}>
+                  150-Object Benchmark
+                </span>
+                <span
+                  className="muted"
+                  style={{ whiteSpace: "normal", fontSize: "12px" }}
+                >
+                  Test 60fps pan & zoom rendering and viewport culling
+                </span>
+              </div>
+            </Link>
+          </div>
+
+          {recent.length > 0 && (
+            <div>
+              <h3
+                style={{
+                  fontSize: "13px",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                  color: "var(--muted)",
+                  marginBottom: "8px",
+                  fontWeight: 600,
+                }}
+              >
+                Recently Opened Test Canvases
+              </h3>
+              <ul className="file-list">
+                {recent.map((r) => (
+                  <li key={r.slug}>
+                    <Link to={`/f/${r.slug}`} className="file-row">
+                      <IconFile size={16} />
+                      <span className="file-row-name">{r.name}</span>
+                      <span className="muted">
+                        {new Date(r.ts).toLocaleDateString()}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
 
         <section className="section" id="features">
           <h2 className="section-title">

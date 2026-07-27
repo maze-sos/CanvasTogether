@@ -6,7 +6,7 @@
   position: fixed;
   left: 12px;
   top: 66px;
-  bottom: 12px;
+  bottom: 220px;
   width: 232px;
   display: flex;
   flex-direction: column;
@@ -310,28 +310,25 @@
   }
 }
 
-/* --- making room for the tray -----------------------------------------
-   The toolbar and zoom bar were pinned to the left edge, which is now where
-   the layers tray lives. Shifted rather than re-anchored so the muscle memory
-   of "tools on the left" survives. */
-.toolbar {
-  left: 258px;
-}
 .zoombar {
-  left: 258px;
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  right: auto;
+  top: auto;
+  width: auto;
+  z-index: 45;
+}
+.minimap-wrap {
+  position: fixed;
+  left: 12px;
+  bottom: 60px;
+  right: auto;
+  top: auto;
+  z-index: 45;
 }
 .canvas-hint {
-  padding-left: 240px;
-}
-
-@media (max-width: 900px) {
-  .toolbar,
-  .zoombar {
-    left: 14px;
-  }
-  .canvas-hint {
-    padding-left: 0;
-  }
+  padding-left: 0;
 }
 
 /* --- coach marks ------------------------------------------------------- */
@@ -415,4 +412,236 @@
 .room textarea {
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* ============================================================ Canvas Light Mode */
+:root[data-theme="light"] .topbar {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+}
+:root[data-theme="light"] .toolbar {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+}
+:root[data-theme="light"] .tool-btn {
+  color: #475569;
+}
+:root[data-theme="light"] .tool-btn:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+}
+:root[data-theme="light"] .tool-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+}
+:root[data-theme="light"] .layers {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.1);
+}
+:root[data-theme="light"] .layers-toggle {
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+:root[data-theme="light"] .layer-row:hover {
+  background: rgba(15, 23, 42, 0.05);
+}
+:root[data-theme="light"] .style-panel {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+}
+:root[data-theme="light"] .sp-name {
+  background: rgba(15, 23, 42, 0.04);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+}
+:root[data-theme="light"] .sp-label {
+  color: #64748b;
+}
+:root[data-theme="light"] .zoombar {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+}
+:root[data-theme="light"] .minimap-wrap {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+/* ============================================================ Canvas Mobile & Small Screen Responsive */
+@media (max-width: 768px) {
+  .topbar {
+    padding: 0 10px;
+    height: 48px;
+  }
+  .topbar-center {
+    display: none;
+  }
+  .toolbar {
+    left: 50% !important;
+    bottom: 14px !important;
+    top: auto !important;
+    transform: translateX(-50%);
+    padding: 4px 6px;
+    gap: 3px;
+    max-width: calc(100vw - 12px);
+  }
+  .tool-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .layers {
+    left: 8px;
+    top: 56px;
+    bottom: auto;
+    max-height: 45vh;
+    width: 190px;
+    z-index: 30;
+  }
+  .style-panel {
+    right: 8px;
+    top: 56px;
+    left: auto;
+    bottom: auto;
+    width: 250px;
+    max-height: calc(100vh - 130px);
+    overflow-y: auto;
+    z-index: 40;
+  }
+  .zoombar,
+  .minimap-wrap {
+    display: none;
+  }
+  .comments-fab {
+    right: 14px;
+    bottom: 60px;
+    width: 40px;
+    height: 40px;
+    z-index: 45;
+  }
+  .comments-panel {
+    right: 10px;
+    left: 10px;
+    width: auto;
+    bottom: 56px;
+    max-height: min(480px, calc(100vh - 120px));
+    z-index: 60;
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    padding: 0 6px;
+    height: 46px;
+    gap: 6px;
+  }
+  .topbar-left {
+    gap: 6px;
+  }
+  .topbar-right {
+    gap: 4px;
+  }
+  .topbar-project {
+    display: none !important;
+  }
+  .room-name {
+    max-width: 100px;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .status-label-text {
+    display: none;
+  }
+  .status-pill {
+    padding: 4px 6px;
+    min-width: 0;
+  }
+  .status-pill.view {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  .avatars {
+    gap: 0;
+  }
+  .avatars .avatar {
+    margin-left: -6px;
+    width: 26px;
+    height: 26px;
+    font-size: 10px;
+    border: 1.5px solid var(--bg);
+  }
+  .avatars .avatar.me {
+    margin-left: 0;
+  }
+  .btn-label-text {
+    display: none;
+  }
+  .topbar .btn {
+    padding: 4px 6px;
+    min-width: 30px;
+    height: 30px;
+  }
+}
+
+@media (max-width: 425px) {
+  .topbar {
+    padding: 0 4px;
+    height: 44px;
+  }
+  .room-name {
+    max-width: 80px;
+  }
+  .toolbar {
+    left: 50% !important;
+    bottom: 10px !important;
+    transform: translateX(-50%);
+    padding: 3px 4px;
+    gap: 2px;
+    max-width: calc(100vw - 8px);
+  }
+  .tool-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .tool-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+  .tool-key {
+    display: none;
+  }
+  .toolbar-sep {
+    height: 16px;
+    margin: 0 2px;
+  }
+  .layers {
+    left: 6px;
+    top: 50px;
+    max-height: 40vh;
+    width: 170px;
+  }
+  .style-panel {
+    right: 6px;
+    top: 50px;
+    width: 230px;
+    max-height: calc(100vh - 110px);
+  }
+  .comments-fab {
+    right: 10px;
+    bottom: 54px;
+    width: 36px;
+    height: 36px;
+  }
+  .comments-panel {
+    right: 6px;
+    left: 6px;
+    width: auto;
+    bottom: 50px;
+    max-height: calc(100vh - 110px);
+  }
 }

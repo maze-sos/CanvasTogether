@@ -98,7 +98,11 @@ export function TextEditOverlay({ conn, obj }: Props) {
         outline: "none",
         resize: "none",
         padding: 2,
-        fontFamily: "Inter, system-ui, sans-serif",
+        fontFamily: `${obj.fontFamily}, Outfit, system-ui, sans-serif`,
+        fontWeight: obj.bold ? 700 : 400,
+        fontStyle: obj.italic ? "italic" : "normal",
+        textDecoration: obj.underline ? "underline" : "none",
+        textAlign: obj.textAlign,
         zIndex: 20,
       }}
     />

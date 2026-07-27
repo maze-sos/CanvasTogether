@@ -40,3 +40,25 @@ export function contentBounds(objs: CanvasObj[]): Rect | null {
 export function inflate(r: Rect, by: number): Rect {
   return { x: r.x - by, y: r.y - by, w: r.w + by * 2, h: r.h + by * 2 };
 }
+
+/**
+ * True world-space center of a rotated object. Konva rotates each object's
+ * Group around its (x, y) top-left, not its center, so the center itself
+ * moves as rotation changes — needed for connector-line endpoints to land on
+ * the object rather than drift off as it spins.
+ */
+export function rotatedCenter(o: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation: number;
+}): { x: number; y: number } {
+  const rad = (o.rotation * Math.PI) / 180;
+  const hw = o.w / 2;
+  const hh = o.h / 2;
+  return {
+    x: o.x + hw * Math.cos(rad) - hh * Math.sin(rad),
+    y: o.y + hw * Math.sin(rad) + hh * Math.cos(rad),
+  };
+}

@@ -1,8 +1,47 @@
 import Konva from "konva";
 import { memo, useEffect, useRef, useState } from "react";
-import { Ellipse, Group, Image as KImage, Line, Rect, Text } from "react-konva";
+import {
+  Arrow,
+  Ellipse,
+  Group,
+  Image as KImage,
+  Line,
+  Rect,
+  RegularPolygon,
+  Star,
+  Text,
+} from "react-konva";
 import { objectLabel, type CanvasObj } from "../yjs/objects";
 import { useLoadedImage } from "./useLoadedImage";
+
+const DASH_PATTERNS: Record<CanvasObj["dash"], number[] | undefined> = {
+  solid: undefined,
+  dashed: [10, 6],
+  dotted: [1.5, 5],
+};
+
+/** Local-space endpoints for a line/arrow's bounding box: x,y,w,h alone only
+ * capture the box, not which of its two diagonals was actually dragged. */
+function diagonalPoints(
+  o: { w: number; h: number },
+  flip: boolean,
+): [number, number, number, number] {
+  return flip ? [o.w, 0, 0, o.h] : [0, 0, o.w, o.h];
+}
+
+/** Whole-object text formatting → the Konva Text props that render it. */
+function textStyleProps(obj: CanvasObj) {
+  const fontStyle =
+    [obj.bold ? "bold" : "", obj.italic ? "italic" : ""]
+      .filter(Boolean)
+      .join(" ") || "normal";
+  return {
+    fontStyle,
+    textDecoration: obj.underline ? "underline" : "",
+    align: obj.textAlign,
+    fontFamily: `${obj.fontFamily}, Outfit, system-ui, sans-serif`,
+  };
+}
 
 export interface ObjectHandlers {
   onSelect: (id: string, additive: boolean) => void;
@@ -14,6 +53,7 @@ export interface ObjectHandlers {
     id: string,
     e: Konva.KonvaEventObject<MouseEvent | TouchEvent>,
   ) => void;
+  onConnectorStart: (id: string) => void;
   registerNode: (id: string, node: Konva.Node | null) => void;
 }
 
@@ -24,6 +64,10 @@ export interface RenderOverride {
   r: number;
   w?: number;
   h?: number;
+  /** World-space endpoints for a connector line — takes over its geometry entirely. */
+  points?: [number, number, number, number];
+  /** In-flight corner-radius drag. */
+  cr?: number;
 }
 
 interface Props {
@@ -31,6 +75,7 @@ interface Props {
   override?: RenderOverride;
   draggable: boolean;
   physicsTool: boolean;
+  connectorTool: boolean;
   editing: boolean;
   handlers: ObjectHandlers;
 }
@@ -63,6 +108,23 @@ const OBJ_FIELDS = [
   "cropY",
   "cropW",
   "cropH",
+  "dash",
+  "sides",
+  "starPoints",
+  "innerRadius",
+  "connectFrom",
+  "connectTo",
+  "flip",
+  "cornerRadius",
+  "strokeWidth",
+  "shadow",
+  "shadowBlur",
+  "shadowColor",
+  "bold",
+  "italic",
+  "underline",
+  "fontFamily",
+  "textAlign",
 ] as const;
 
 function sameObj(a: CanvasObj, b: CanvasObj): boolean {
@@ -76,7 +138,16 @@ function sameOverride(a?: RenderOverride, b?: RenderOverride): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   return (
-    a.x === b.x && a.y === b.y && a.r === b.r && a.w === b.w && a.h === b.h
+    a.x === b.x &&
+    a.y === b.y &&
+    a.r === b.r &&
+    a.w === b.w &&
+    a.h === b.h &&
+    a.cr === b.cr &&
+    a.points?.[0] === b.points?.[0] &&
+    a.points?.[1] === b.points?.[1] &&
+    a.points?.[2] === b.points?.[2] &&
+    a.points?.[3] === b.points?.[3]
   );
 }
 
@@ -86,6 +157,7 @@ function propsEqual(prev: Props, next: Props): boolean {
     sameOverride(prev.override, next.override) &&
     prev.draggable === next.draggable &&
     prev.physicsTool === next.physicsTool &&
+    prev.connectorTool === next.connectorTool &&
     prev.editing === next.editing &&
     prev.handlers === next.handlers
   );
@@ -286,6 +358,8 @@ function ImageBody({ obj, dragging }: { obj: CanvasObj; dragging: boolean }) {
     obj.cropH,
   ]);
 
+  const cornerRadius = Math.min(obj.cornerRadius, Math.min(obj.w, obj.h) / 2);
+
   if (!img) {
     return (
       <Rect
@@ -294,7 +368,7 @@ function ImageBody({ obj, dragging }: { obj: CanvasObj; dragging: boolean }) {
         fill="#e5e7eb"
         stroke="#9ca3af"
         dash={[6, 4]}
-        cornerRadius={4}
+        cornerRadius={cornerRadius || 4}
       />
     );
   }
@@ -306,6 +380,7 @@ function ImageBody({ obj, dragging }: { obj: CanvasObj; dragging: boolean }) {
       image={img}
       width={obj.w}
       height={obj.h}
+      cornerRadius={cornerRadius}
       {...(cropped
         ? {
             crop: {
@@ -325,6 +400,7 @@ export const CanvasObject = memo(function CanvasObject({
   override,
   draggable,
   physicsTool,
+  connectorTool,
   editing,
   handlers,
 }: Props) {
@@ -379,14 +455,30 @@ export const CanvasObject = memo(function CanvasObject({
     if (Number.isFinite(a.duration)) a.currentTime = clamped * a.duration;
   };
 
-  const x = override ? override.x : obj.x;
-  const y = override ? override.y : obj.y;
-  const rotation = override ? override.r : obj.rotation;
+  // A connector's geometry is entirely derived from the two objects it links —
+  // it draws in world space (Group pinned at the origin) rather than the usual
+  // local x/y/rotation box, and re-routes as either endpoint moves.
+  const isConnector =
+    obj.shape === "line" && obj.connectFrom !== "" && obj.connectTo !== "";
+  const x = isConnector ? 0 : override ? override.x : obj.x;
+  const y = isConnector ? 0 : override ? override.y : obj.y;
+  const rotation = isConnector ? 0 : override ? override.r : obj.rotation;
   // A peer mid-resize streams w/h; fall back to the document otherwise.
   const shown: CanvasObj =
     override?.w !== undefined && override.h !== undefined
       ? { ...obj, w: override.w, h: override.h }
       : obj;
+  const dash = DASH_PATTERNS[obj.dash];
+  // Sticky notes keep their own fixed shadow (see below); this is the
+  // opt-in shadow for everything else — off unless the author turns it on.
+  const shadowProps = obj.shadow
+    ? {
+        shadowColor: obj.shadowColor,
+        shadowBlur: obj.shadowBlur,
+        shadowOpacity: 0.6,
+        shadowOffsetY: 3,
+      }
+    : {};
 
   /**
    * Hover feedback is applied straight to the Konva node rather than through
@@ -413,7 +505,7 @@ export const CanvasObject = memo(function CanvasObject({
       x={x}
       y={y}
       rotation={rotation}
-      draggable={draggable && !editing && !obj.locked}
+      draggable={draggable && !editing && !obj.locked && !isConnector}
       listening={!obj.locked}
       opacity={editing ? 0.3 : obj.opacity}
       onMouseEnter={() => setHover(true)}
@@ -440,12 +532,18 @@ export const CanvasObject = memo(function CanvasObject({
         if (physicsTool) {
           e.cancelBubble = true;
           handlers.onPhysicsGrab(obj.id, e);
+        } else if (connectorTool) {
+          e.cancelBubble = true;
+          handlers.onConnectorStart(obj.id);
         }
       }}
       onTouchStart={(e) => {
         if (physicsTool) {
           e.cancelBubble = true;
           handlers.onPhysicsGrab(obj.id, e);
+        } else if (connectorTool) {
+          e.cancelBubble = true;
+          handlers.onConnectorStart(obj.id);
         }
       }}
       onDragStart={() => handlers.onDragStart(obj.id)}
@@ -454,14 +552,53 @@ export const CanvasObject = memo(function CanvasObject({
       }
       onDragEnd={(e) => handlers.onDragEnd(obj.id, e.target.x(), e.target.y())}
     >
+      {obj.type === "section" && (
+        <>
+          <Rect
+            width={shown.w}
+            height={shown.h}
+            fill={obj.fill || "rgba(109, 141, 250, 0.08)"}
+            stroke={obj.stroke || "#6d8dfa"}
+            strokeWidth={1.5}
+            dash={[6, 6]}
+            cornerRadius={8}
+          />
+          {/* Section Header Bar */}
+          <Rect
+            x={0}
+            y={-28}
+            width={Math.max(
+              120,
+              Math.min(shown.w, objectLabel(obj).length * 8 + 24),
+            )}
+            height={24}
+            fill={obj.stroke || "#6d8dfa"}
+            cornerRadius={[6, 6, 0, 0]}
+          />
+          <Text
+            x={10}
+            y={-22}
+            text={objectLabel(obj)}
+            fontSize={12}
+            fontStyle="bold"
+            fill="#ffffff"
+            fontFamily="Outfit, system-ui, sans-serif"
+          />
+        </>
+      )}
       {obj.type === "shape" && obj.shape === "rect" && (
         <Rect
           width={shown.w}
           height={shown.h}
           fill={obj.fill}
           stroke={obj.stroke}
-          strokeWidth={2}
-          cornerRadius={6}
+          strokeWidth={obj.strokeWidth}
+          dash={dash}
+          cornerRadius={Math.min(
+            override?.cr ?? obj.cornerRadius,
+            Math.min(shown.w, shown.h) / 2,
+          )}
+          {...shadowProps}
         />
       )}
       {obj.type === "shape" && obj.shape === "ellipse" && (
@@ -472,7 +609,9 @@ export const CanvasObject = memo(function CanvasObject({
           radiusY={shown.h / 2}
           fill={obj.fill}
           stroke={obj.stroke}
-          strokeWidth={2}
+          strokeWidth={obj.strokeWidth}
+          dash={dash}
+          {...shadowProps}
         />
       )}
       {obj.type === "shape" && obj.shape === "triangle" && (
@@ -481,7 +620,62 @@ export const CanvasObject = memo(function CanvasObject({
           closed
           fill={obj.fill}
           stroke={obj.stroke}
-          strokeWidth={2}
+          strokeWidth={obj.strokeWidth}
+          dash={dash}
+          {...shadowProps}
+        />
+      )}
+      {obj.type === "shape" && obj.shape === "polygon" && (
+        <RegularPolygon
+          x={shown.w / 2}
+          y={shown.h / 2}
+          sides={Math.max(3, Math.round(obj.sides))}
+          radius={Math.min(shown.w, shown.h) / 2}
+          fill={obj.fill}
+          stroke={obj.stroke}
+          strokeWidth={obj.strokeWidth}
+          dash={dash}
+          {...shadowProps}
+        />
+      )}
+      {obj.type === "shape" && obj.shape === "star" && (
+        <Star
+          x={shown.w / 2}
+          y={shown.h / 2}
+          numPoints={Math.max(3, Math.round(obj.starPoints))}
+          innerRadius={
+            (Math.min(shown.w, shown.h) / 2) *
+            Math.min(0.95, Math.max(0.05, obj.innerRadius))
+          }
+          outerRadius={Math.min(shown.w, shown.h) / 2}
+          fill={obj.fill}
+          stroke={obj.stroke}
+          strokeWidth={obj.strokeWidth}
+          dash={dash}
+          {...shadowProps}
+        />
+      )}
+      {obj.type === "shape" && obj.shape === "line" && (
+        <Line
+          points={
+            isConnector
+              ? (override?.points ?? [0, 0, 0, 0])
+              : diagonalPoints(shown, obj.flip)
+          }
+          stroke={obj.stroke}
+          strokeWidth={obj.strokeWidth}
+          dash={dash}
+        />
+      )}
+      {obj.type === "shape" && obj.shape === "arrow" && (
+        <Arrow
+          points={diagonalPoints(shown, obj.flip)}
+          stroke={obj.stroke}
+          fill={obj.stroke}
+          strokeWidth={obj.strokeWidth}
+          dash={dash}
+          pointerLength={10}
+          pointerWidth={10}
         />
       )}
       {obj.type === "text" && (
@@ -490,7 +684,7 @@ export const CanvasObject = memo(function CanvasObject({
           fontSize={obj.fontSize}
           fill={obj.fill === "#fde68a" ? "#111827" : obj.fill}
           width={shown.w}
-          fontFamily="Inter, system-ui, sans-serif"
+          {...textStyleProps(obj)}
         />
       )}
       {obj.type === "sticky" && (
@@ -499,7 +693,10 @@ export const CanvasObject = memo(function CanvasObject({
             width={shown.w}
             height={shown.h}
             fill={obj.fill}
-            cornerRadius={4}
+            cornerRadius={Math.min(
+              override?.cr ?? obj.cornerRadius,
+              Math.min(shown.w, shown.h) / 2,
+            )}
             shadowColor="#000"
             shadowBlur={10}
             shadowOpacity={0.25}
@@ -513,9 +710,9 @@ export const CanvasObject = memo(function CanvasObject({
             text={obj.text || "Double-click to write"}
             fontSize={obj.fontSize}
             fill="#111827"
-            fontFamily="Inter, system-ui, sans-serif"
             wrap="word"
             ellipsis
+            {...textStyleProps(obj)}
           />
         </>
       )}
@@ -529,6 +726,26 @@ export const CanvasObject = memo(function CanvasObject({
           label={objectLabel(obj)}
           onSeek={seekAudio}
         />
+      )}
+      {/* Top-left title label for non-section objects when named or selected */}
+      {obj.type !== "section" && obj.name && (
+        <Group x={0} y={-22} listening={false}>
+          <Rect
+            width={obj.name.length * 7.5 + 14}
+            height={18}
+            fill="rgba(15, 23, 42, 0.85)"
+            cornerRadius={4}
+          />
+          <Text
+            x={7}
+            y={3}
+            text={obj.name}
+            fontSize={10.5}
+            fontStyle="bold"
+            fill="#e2e8f0"
+            fontFamily="Outfit, system-ui, sans-serif"
+          />
+        </Group>
       )}
     </Group>
   );

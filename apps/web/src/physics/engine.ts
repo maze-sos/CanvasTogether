@@ -154,7 +154,7 @@ export class PhysicsController {
   }
 
   setForce(pos: { x: number; y: number }, repel: boolean) {
-    this.force = { ...pos, repel: repel || this.force?.repel === true };
+    this.force = { ...pos, repel };
   }
 
   clearForce() {
@@ -287,8 +287,8 @@ export class PhysicsController {
           (0.004 * body.mass * (1 - dist / FORCE_RADIUS)) /
           Math.max(dist / 100, 0.4);
         Matter.Body.applyForce(body, body.position, {
-          x: dir * dx * strength * 0.01,
-          y: dir * dy * strength * 0.01,
+          x: dir * dx * strength,
+          y: dir * dy * strength,
         });
         Matter.Sleeping.set(body, false);
       }

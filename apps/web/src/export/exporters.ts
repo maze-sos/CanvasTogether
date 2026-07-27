@@ -14,6 +14,39 @@ function safeName(name: string) {
   return name.replace(/[^a-z0-9-_]+/gi, "-").toLowerCase() || "canvas";
 }
 
+/** Vertex list matching Konva.RegularPolygon's own convention — first point
+ * straight up from center, so the SVG export lines up with the canvas. */
+function regularPolygonPoints(
+  cx: number,
+  cy: number,
+  sides: number,
+  radius: number,
+): string {
+  const pts: string[] = [];
+  for (let n = 0; n < sides; n++) {
+    const a = (n * 2 * Math.PI) / sides;
+    pts.push(`${cx + radius * Math.sin(a)},${cy - radius * Math.cos(a)}`);
+  }
+  return pts.join(" ");
+}
+
+/** Vertex list matching Konva.Star's own convention. */
+function starPolygonPoints(
+  cx: number,
+  cy: number,
+  points: number,
+  innerRadius: number,
+  outerRadius: number,
+): string {
+  const pts: string[] = [`${cx},${cy - outerRadius}`];
+  for (let n = 1; n < points * 2; n++) {
+    const r = n % 2 === 0 ? outerRadius : innerRadius;
+    const a = (n * Math.PI) / points;
+    pts.push(`${cx + r * Math.sin(a)},${cy - r * Math.cos(a)}`);
+  }
+  return pts.join(" ");
+}
+
 export function exportJSON(objects: CanvasObj[], roomName: string) {
   const payload = {
     format: "rcic-canvas",
@@ -115,12 +148,60 @@ function addShapeTo(group: Konva.Group, o: CanvasObj, img?: HTMLImageElement) {
             strokeWidth: 2,
           }),
         );
-      else
+      else if (o.shape === "triangle")
         group.add(
           new Konva.Line({
             points: [o.w / 2, 0, o.w, o.h, 0, o.h],
             closed: true,
             fill: o.fill,
+            stroke: o.stroke,
+            strokeWidth: 2,
+          }),
+        );
+      else if (o.shape === "polygon")
+        group.add(
+          new Konva.RegularPolygon({
+            x: o.w / 2,
+            y: o.h / 2,
+            sides: Math.max(3, Math.round(o.sides)),
+            radius: Math.min(o.w, o.h) / 2,
+            fill: o.fill,
+            stroke: o.stroke,
+            strokeWidth: 2,
+          }),
+        );
+      else if (o.shape === "star")
+        group.add(
+          new Konva.Star({
+            x: o.w / 2,
+            y: o.h / 2,
+            numPoints: Math.max(3, Math.round(o.starPoints)),
+            innerRadius:
+              (Math.min(o.w, o.h) / 2) *
+              Math.min(0.95, Math.max(0.05, o.innerRadius)),
+            outerRadius: Math.min(o.w, o.h) / 2,
+            fill: o.fill,
+            stroke: o.stroke,
+            strokeWidth: 2,
+          }),
+        );
+      else if (o.shape === "arrow")
+        group.add(
+          new Konva.Arrow({
+            points: o.flip ? [o.w, 0, 0, o.h] : [0, 0, o.w, o.h],
+            stroke: o.stroke,
+            fill: o.stroke,
+            strokeWidth: 2,
+            pointerLength: 10,
+            pointerWidth: 10,
+          }),
+        );
+      else
+        // Plain line, or a connector rendered from its last-committed box —
+        // exports are a point-in-time snapshot, not a live view.
+        group.add(
+          new Konva.Line({
+            points: o.flip ? [o.w, 0, 0, o.h] : [0, 0, o.w, o.h],
             stroke: o.stroke,
             strokeWidth: 2,
           }),
@@ -133,7 +214,13 @@ function addShapeTo(group: Konva.Group, o: CanvasObj, img?: HTMLImageElement) {
           fontSize: o.fontSize,
           fill: o.fill === "#fde68a" ? "#111827" : o.fill,
           width: o.w,
-          fontFamily: "Inter, system-ui, sans-serif",
+          fontFamily: `${o.fontFamily}, Inter, system-ui, sans-serif`,
+          fontStyle:
+            [o.bold ? "bold" : "", o.italic ? "italic" : ""]
+              .filter(Boolean)
+              .join(" ") || "normal",
+          textDecoration: o.underline ? "underline" : "",
+          align: o.textAlign,
         }),
       );
       break;
@@ -155,7 +242,13 @@ function addShapeTo(group: Konva.Group, o: CanvasObj, img?: HTMLImageElement) {
           text: o.text,
           fontSize: o.fontSize,
           fill: "#111827",
-          fontFamily: "Inter, system-ui, sans-serif",
+          fontFamily: `${o.fontFamily}, Inter, system-ui, sans-serif`,
+          fontStyle:
+            [o.bold ? "bold" : "", o.italic ? "italic" : ""]
+              .filter(Boolean)
+              .join(" ") || "normal",
+          textDecoration: o.underline ? "underline" : "",
+          align: o.textAlign,
           wrap: "word",
         }),
       );
@@ -281,10 +374,35 @@ export async function exportSVG(objects: CanvasObj[], roomName: string) {
           parts.push(
             `<ellipse cx="${cx}" cy="${cy}" rx="${o.w / 2}" ry="${o.h / 2}" fill="${o.fill}" stroke="${o.stroke}" stroke-width="2"${tf}/>`,
           );
-        else
+        else if (o.shape === "triangle")
           parts.push(
             `<polygon points="${cx},${o.y} ${o.x + o.w},${o.y + o.h} ${o.x},${o.y + o.h}" fill="${o.fill}" stroke="${o.stroke}" stroke-width="2"${tf}/>`,
           );
+        else if (o.shape === "polygon")
+          parts.push(
+            `<polygon points="${regularPolygonPoints(cx, cy, Math.max(3, Math.round(o.sides)), Math.min(o.w, o.h) / 2)}" fill="${o.fill}" stroke="${o.stroke}" stroke-width="2"${tf}/>`,
+          );
+        else if (o.shape === "star")
+          parts.push(
+            `<polygon points="${starPolygonPoints(
+              cx,
+              cy,
+              Math.max(3, Math.round(o.starPoints)),
+              (Math.min(o.w, o.h) / 2) *
+                Math.min(0.95, Math.max(0.05, o.innerRadius)),
+              Math.min(o.w, o.h) / 2,
+            )}" fill="${o.fill}" stroke="${o.stroke}" stroke-width="2"${tf}/>`,
+          );
+        else {
+          // Plain line/arrow, or a connector at its last-committed box —
+          // exports are a point-in-time snapshot, not a live view.
+          const [x1, y1, x2, y2] = o.flip
+            ? [o.x + o.w, o.y, o.x, o.y + o.h]
+            : [o.x, o.y, o.x + o.w, o.y + o.h];
+          parts.push(
+            `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${o.stroke}" stroke-width="2"${tf}/>`,
+          );
+        }
         break;
       case "text":
         parts.push(
@@ -343,5 +461,8 @@ function svgText(
         `<tspan x="${x}" dy="${i === 0 ? o.fontSize * 0.9 : o.fontSize}">${esc(l)}</tspan>`,
     )
     .join("");
-  return `<text x="${x}" y="${y}" font-size="${o.fontSize}" fill="${color}" font-family="${FONT_STACK}"${tf}>${spans}</text>`;
+  const weight = o.bold ? ` font-weight="bold"` : "";
+  const style = o.italic ? ` font-style="italic"` : "";
+  const decoration = o.underline ? ` text-decoration="underline"` : "";
+  return `<text x="${x}" y="${y}" font-size="${o.fontSize}" fill="${color}" font-family="${o.fontFamily}, ${FONT_STACK}"${weight}${style}${decoration}${tf}>${spans}</text>`;
 }
