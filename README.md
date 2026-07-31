@@ -28,6 +28,7 @@ source of truth.
 ## Tech stack
 
 **Frontend** (`apps/web`)
+
 - React 18.3 + TypeScript, built with Vite 5.4
 - `react-konva` / Konva 9.3 for the canvas renderer
 - Yjs 13.6.20 (pinned exact — protocol compatibility with the sync server matters) +
@@ -40,6 +41,7 @@ source of truth.
 - Playwright 1.62 (dev-only) for the live-stack verification scripts in `apps/web/scripts`
 
 **Backend API** (`apps/api`)
+
 - NestJS 10 (Express platform), `class-validator` / `class-transformer` for request DTOs
 - `@nestjs/throttler` with a custom Redis-backed storage (Lua script via `ioredis`) for
   rate limiting
@@ -50,6 +52,7 @@ source of truth.
 - `zod` for environment-variable validation (fails fast at boot, not at first request)
 
 **Sync server** (`apps/sync`)
+
 - `@hocuspocus/server` 2.15.2 + `@hocuspocus/extension-database` 2.15.2 (pinned exact)
 - Custom single-queue/single-drain writer (`log-writer.ts`) for the append-only update
   log, so replay order can't invert under concurrent writes
@@ -57,21 +60,25 @@ source of truth.
   (`permissions.ts`) so the WebSocket can never be more permissive than REST
 
 **Worker** (`apps/worker`)
+
 - BullMQ 5 + `ioredis` for scheduled jobs
 - Incremental Yjs snapshot compaction (high-water-mark resume, optimistic-concurrency
   guarded write) and garbage collection of abandoned (never-confirmed) uploads
 
 **Data**
+
 - PostgreSQL 16 via Prisma ORM 5.22 (`@prisma/client`), schema/migrations in `packages/db`
 - Redis 7 via `ioredis` — throttler storage (api) and job queue backing (worker)
 
 **Storage**
+
 - S3-compatible object storage behind a shared `@rcic/storage` package (used by
   `apps/api` and `apps/worker`): MinIO locally, Cloudflare R2 in production (same S3 API)
 - `cockatiel` circuit breaker wrapping storage calls so a flaky object store degrades
   instead of cascading
 
 **Infra / tooling**
+
 - pnpm workspaces (pnpm 9.15.9 pinned via `packageManager`) — no Turborepo/Nx, plain
   `pnpm -r` / `pnpm --filter` orchestration
 - Docker (multi-stage Alpine builds, one `Dockerfile` per app) + Docker Compose
@@ -145,23 +152,23 @@ files, only the one at the repo root. All variables below are validated with `zo
 process boot; a missing or malformed value prints the field and exits immediately
 rather than failing on first request.
 
-| Variable | Used by | Purpose |
-| --- | --- | --- |
-| `DATABASE_URL` | api, sync, worker, packages/db | Postgres connection string |
-| `REDIS_URL` | api, worker | Redis connection string (throttler storage, job queue) |
-| `JWT_ACCESS_SECRET` | api, sync | Signs/verifies 1h access tokens (HS256). Must differ from `JWT_REFRESH_SECRET` — enforced at boot. |
-| `JWT_REFRESH_SECRET` | api | Signs/verifies 30d refresh tokens |
-| `S3_ENDPOINT` | api, worker | Object storage endpoint — MinIO locally, R2 in prod |
-| `S3_PUBLIC_URL` | api, worker | Public base URL for serving uploaded assets |
-| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | api, worker | Object storage credentials |
-| `S3_BUCKET` | api, worker | Bucket name (`rcic-assets` locally, auto-created by the `minio-init` compose service) |
-| `S3_REGION` | api, worker | Defaults to `auto` |
-| `API_PORT` | api | Defaults to `3001` |
-| `SYNC_PORT` | sync | Defaults to `3002` |
-| `CORS_ORIGIN` | api | Comma-separated allowlist; each entry must be a real `scheme://host[:port]` origin or the API refuses to boot |
-| `SENTRY_DSN` | api, sync, worker | Optional — leave empty to disable error tracking |
-| `VITE_API_URL` | web | REST API base URL (Vite only reads `VITE_*` vars) |
-| `VITE_SYNC_URL` | web | WebSocket URL for the sync server (`ws://` locally, `wss://` in prod) |
+| Variable                              | Used by                        | Purpose                                                                                                        |
+| ------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                      | api, sync, worker, packages/db | Postgres connection string                                                                                     |
+| `REDIS_URL`                         | api, worker                    | Redis connection string (throttler storage, job queue)                                                         |
+| `JWT_ACCESS_SECRET`                 | api, sync                      | Signs/verifies 1h access tokens (HS256). Must differ from`JWT_REFRESH_SECRET` — enforced at boot.           |
+| `JWT_REFRESH_SECRET`                | api                            | Signs/verifies 30d refresh tokens                                                                              |
+| `S3_ENDPOINT`                       | api, worker                    | Object storage endpoint — MinIO locally, R2 in prod                                                           |
+| `S3_PUBLIC_URL`                     | api, worker                    | Public base URL for serving uploaded assets                                                                    |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | api, worker                    | Object storage credentials                                                                                     |
+| `S3_BUCKET`                         | api, worker                    | Bucket name (`rcic-assets` locally, auto-created by the `minio-init` compose service)                      |
+| `S3_REGION`                         | api, worker                    | Defaults to`auto`                                                                                            |
+| `API_PORT`                          | api                            | Defaults to`3001`                                                                                            |
+| `SYNC_PORT`                         | sync                           | Defaults to`3002`                                                                                            |
+| `CORS_ORIGIN`                       | api                            | Comma-separated allowlist; each entry must be a real`scheme://host[:port]` origin or the API refuses to boot |
+| `SENTRY_DSN`                        | api, sync, worker              | Optional — leave empty to disable error tracking                                                              |
+| `VITE_API_URL`                      | web                            | REST API base URL (Vite only reads`VITE_*` vars)                                                             |
+| `VITE_SYNC_URL`                     | web                            | WebSocket URL for the sync server (`ws://` locally, `wss://` in prod)                                      |
 
 ### Starting infra dependencies
 
@@ -207,6 +214,7 @@ pnpm seed:demo
 ```
 
 Runs `packages/db/scripts/seed-demo.ts` (idempotent — reuses rooms by slug). Creates:
+
 - **`demo`** — a showcase canvas (sticky notes, shapes with physics, text, connectors,
   polygons/stars, a group)
 - **`perf-150`** — 150 mixed objects, for the perf/viewport-culling check
@@ -236,6 +244,7 @@ Reachable at `/f/demo` and `/f/perf-150` once a dev server is running (the older
 ## Running with Docker
 
 **Infra only** (Postgres/Redis/MinIO, for use with `pnpm dev` above):
+
 ```bash
 docker compose up -d
 ```
@@ -243,9 +252,11 @@ docker compose up -d
 **Fully containerized** (builds and runs api/sync/worker/web from their production
 Dockerfiles too — use this to sanity-check the actual deploy artifacts, not for
 iterative development; there's no hot reload):
+
 ```bash
 docker compose --profile full up --build
 ```
+
 Brings up `api` (:3001), `sync` (:3002), and `web` served by nginx on **:4173**
 (`apps/web/nginx.conf` — SPA fallback to `index.html`, immutable long-cache on hashed
 assets, no-cache on `index.html` itself). `worker` has no exposed port.
@@ -254,18 +265,18 @@ assets, no-cache on `index.html` itself). `worker` has no exposed port.
 
 Root ([package.json](package.json)):
 
-| Command | Does |
-| --- | --- |
-| `pnpm dev` | Build packages, then run all apps in parallel dev mode |
-| `pnpm build` | `pnpm -r run build` — every workspace, packages first (via dependency order) |
-| `pnpm typecheck` | `pnpm -r run typecheck` |
-| `pnpm test` | `pnpm -r --if-present run test` — runs api/sync/worker/shared (web has no `test` script) |
-| `pnpm lint` | `prettier --check "**/*.{ts,tsx,md,json,yml,yaml,css,html}"` then `eslint .` |
-| `pnpm format` | Same glob, `prettier --write` |
-| `pnpm db:generate` | `prisma generate` (`packages/db`) |
-| `pnpm db:migrate` | `prisma migrate dev` against the root `.env` |
-| `pnpm db:deploy` | `prisma migrate deploy` (no interactive prompts — used in CI/Docker) |
-| `pnpm seed:demo` | Runs `packages/db/scripts/seed-demo.ts` |
+| Command              | Does                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------- |
+| `pnpm dev`         | Build packages, then run all apps in parallel dev mode                                        |
+| `pnpm build`       | `pnpm -r run build` — every workspace, packages first (via dependency order)               |
+| `pnpm typecheck`   | `pnpm -r run typecheck`                                                                     |
+| `pnpm test`        | `pnpm -r --if-present run test` — runs api/sync/worker/shared (web has no `test` script) |
+| `pnpm lint`        | `prettier --check "**/*.{ts,tsx,md,json,yml,yaml,css,html}"` then `eslint .`              |
+| `pnpm format`      | Same glob,`prettier --write`                                                                |
+| `pnpm db:generate` | `prisma generate` (`packages/db`)                                                         |
+| `pnpm db:migrate`  | `prisma migrate dev` against the root `.env`                                              |
+| `pnpm db:deploy`   | `prisma migrate deploy` (no interactive prompts — used in CI/Docker)                       |
+| `pnpm seed:demo`   | Runs`packages/db/scripts/seed-demo.ts`                                                      |
 
 Per-app, run any script with `pnpm --filter <name> run <script>`, e.g.
 `pnpm --filter @rcic/api run test` or `pnpm --filter @rcic/web run build`. Package
@@ -275,6 +286,7 @@ names: `@rcic/web`, `@rcic/api`, `@rcic/sync`, `@rcic/worker`, `@rcic/db`,
 ## Testing
 
 **Automated (`pnpm test`)** — Vitest, `.spec.ts`/`.test.ts` files colocated with source:
+
 - `apps/api`: `src/auth/auth.service.spec.ts` (unit) and `test/*.e2e.spec.ts` (full
   HTTP e2e — auth, rooms, uploads, throttling — against real Postgres/Redis/MinIO, not
   mocks; `fileParallelism: false` since the e2e suite shares one database)
@@ -298,16 +310,16 @@ npx playwright install chromium   # once
 npx tsx apps/web/scripts/sync-test.ts <slug> <tokenA> <tokenB>
 ```
 
-| Script | Proves |
-| --- | --- |
-| `sync-test.ts` | Two-client Yjs sync via Hocuspocus, plus the API history endpoint logs actor-attributed updates |
-| `collab-drill.ts` | Live intermediate state (e.g. mid-resize) is visible to a peer, not just the end state |
-| `permissions-drill.ts` | The sync server itself enforces view/edit permissions on share links — not just the UI |
-| `recovery-test.ts` | A fresh client recovers room state from the Postgres snapshot after a sync-server restart, and a bad JWT is rejected |
-| `outage-drill.ts` | Collaboration keeps working while Postgres is down; a bad JWT is still rejected |
-| `replay-recording-check.ts` | The replay-to-WebM export produces a real, non-empty WebM file |
-| `shots.ts` | Screenshots public + signed-in pages (dashboard, project, settings) for layout regressions |
-| `workspace-shots.ts` | Screenshots workspace-only surfaces (style panel image controls, voice-note card, shortcut sheet, replay dialog) |
+| Script                        | Proves                                                                                                               |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `sync-test.ts`              | Two-client Yjs sync via Hocuspocus, plus the API history endpoint logs actor-attributed updates                      |
+| `collab-drill.ts`           | Live intermediate state (e.g. mid-resize) is visible to a peer, not just the end state                               |
+| `permissions-drill.ts`      | The sync server itself enforces view/edit permissions on share links — not just the UI                              |
+| `recovery-test.ts`          | A fresh client recovers room state from the Postgres snapshot after a sync-server restart, and a bad JWT is rejected |
+| `outage-drill.ts`           | Collaboration keeps working while Postgres is down; a bad JWT is still rejected                                      |
+| `replay-recording-check.ts` | The replay-to-WebM export produces a real, non-empty WebM file                                                       |
+| `shots.ts`                  | Screenshots public + signed-in pages (dashboard, project, settings) for layout regressions                           |
+| `workspace-shots.ts`        | Screenshots workspace-only surfaces (style panel image controls, voice-note card, shortcut sheet, replay dialog)     |
 
 Each script's own header comment has exact usage/arguments.
 
