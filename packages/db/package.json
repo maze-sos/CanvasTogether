@@ -18,9 +18,9 @@
   },
   "devDependencies": {
     "dotenv-cli": "^7.4.2",
-    "tsx": "^4.19.0",
+    "tsx": "^4.23.8",
     "typescript": "^5.5.4",
-    "yjs": "13.6.20",
+    "yjs": "13.6.32",
     "nanoid": "^5.0.7"
   }
 }
